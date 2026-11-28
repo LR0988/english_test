@@ -15,14 +15,18 @@ import {
   Delete,
 } from 'lucide-react';
 import { VocabItem, SentenceItem } from '../data/curriculum';
+import type { AdvancedQuestion, AppEditionId } from '../data/editions';
 import { speakEnglish, playSuccessChime, playGentleRetry } from '../lib/speech';
 import { WordProgressRow } from '../lib/supabase';
+import { VocabVisual } from './VocabVisual';
 
 type PracticeTab = 'flashcards' | 'quiz' | 'spelling' | 'scramble';
 
 interface PracticeArenaProps {
   unitId: string;
   unitTitle: string;
+  edition?: AppEditionId;
+  advancedQuestions?: AdvancedQuestion[];
   vocab: VocabItem[];
   sentences: SentenceItem[];
   wordProgressMap: Record<string, WordProgressRow>;
@@ -44,6 +48,8 @@ function shuffleArray<T>(arr: T[]): T[] {
 
 export const PracticeArena: React.FC<PracticeArenaProps> = ({
   unitTitle,
+  edition = '2026-11-28',
+  advancedQuestions = [],
   vocab,
   sentences,
   wordProgressMap,
@@ -53,13 +59,15 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   backLabel = '返回單元書頁',
   initialTab = 'flashcards',
 }) => {
+  const isAdvancedEdition = edition === '2026-11-28' && advancedQuestions.length > 0;
   const [tab, setTab] = useState<PracticeTab>(initialTab);
+  const [quizSeed, setQuizSeed] = useState(0);
 
   // ==================== 1. Flashcards State ====================
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
 
-  // ==================== 2. Quiz State ====================
+  // ==================== 2A. Classic (2026/11/11) Quiz State ====================
   const quizQuestions = useMemo(() => {
     const pool = shuffleArray(vocab).slice(0, Math.min(8, vocab.length));
     return pool.map((target, idx) => {
@@ -73,7 +81,17 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
         isListening,
       };
     });
-  }, [vocab]);
+  }, [vocab, quizSeed]);
+
+  // ==================== 2B. Advanced (2026/11/28) 16-Question Non-Repeating Quiz ====================
+  const advQuestions = useMemo(() => {
+    if (!isAdvancedEdition) return [];
+    // Shuffle order & options once per round — strictly 0 duplicate questions!
+    return shuffleArray(advancedQuestions).map((q) => ({
+      ...q,
+      shuffledOptions: shuffleArray([...q.options]),
+    }));
+  }, [advancedQuestions, isAdvancedEdition, quizSeed]);
 
   const [qIdx, setQIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
@@ -81,13 +99,19 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   const [quizDone, setQuizDone] = useState(false);
 
   useEffect(() => {
-    if (tab === 'quiz' && !quizDone && quizQuestions[qIdx]?.isListening) {
+    if (tab !== 'quiz' || quizDone) return;
+    if (isAdvancedEdition) {
+      const curr = advQuestions[qIdx];
+      if (curr?.category === '聽力理解' && curr.audioText) {
+        speakEnglish(curr.audioText);
+      }
+    } else if (quizQuestions[qIdx]?.isListening) {
       speakEnglish(quizQuestions[qIdx].target.en);
     }
-  }, [tab, qIdx, quizDone, quizQuestions]);
+  }, [tab, qIdx, quizDone, quizQuestions, advQuestions, isAdvancedEdition]);
 
   // ==================== 3. Spelling State ====================
-  const [onlyCoreWords, setOnlyCoreWords] = useState(true);
+  const [onlyCoreWords, setOnlyCoreWords] = useState(!isAdvancedEdition);
   const [inputMode, setInputMode] = useState<'tiles' | 'keyboard'>('tiles');
   const spellingPool = useMemo(() => {
     const filtered = onlyCoreWords
@@ -107,10 +131,14 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   const letterTiles = useMemo(() => {
     if (!currentSpellWord) return [];
     const chars = currentSpellWord.spellTarget.split('');
-    const extraLetters = 'aeioubcdfghlmnprst'.split('');
-    const bonus = shuffleArray(extraLetters).slice(0, Math.min(3, Math.max(1, 10 - chars.length)));
+    const extraLetters = 'aeioubcdfghlmnprstwy'.split('');
+    const maxBonus = isAdvancedEdition ? 5 : 3;
+    const bonus = shuffleArray(extraLetters).slice(
+      0,
+      Math.min(maxBonus, Math.max(isAdvancedEdition ? 3 : 1, (isAdvancedEdition ? 12 : 10) - chars.length))
+    );
     return shuffleArray([...chars, ...bonus]);
-  }, [currentSpellWord]);
+  }, [currentSpellWord, isAdvancedEdition]);
 
   // ==================== 4. Sentence Scramble State ====================
   const scramblePool = useMemo(() => {
@@ -132,6 +160,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
     setTab(next);
     setFlipped(false);
     if (next === 'quiz') {
+      setQuizSeed((s) => s + 1);
       setQIdx(0);
       setSelectedOpt(null);
       setQuizScore(0);
@@ -165,6 +194,35 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
     } else {
       playGentleRetry();
       onRecordWordResult(currentQ.target, false);
+    }
+  };
+
+  const handleAdvQuizPick = (optText: string) => {
+    if (selectedOpt) return;
+    setSelectedOpt(optText);
+    const curr = advQuestions[qIdx];
+    const ok = optText === curr.answer;
+    if (curr.audioText) {
+      speakEnglish(curr.audioText);
+    } else if (/^[A-Za-z0-9\s'".,!?-]+$/.test(curr.answer)) {
+      speakEnglish(curr.answer);
+    }
+    if (ok) {
+      playSuccessChime();
+      setQuizScore((s) => s + 1);
+    } else {
+      playGentleRetry();
+    }
+  };
+
+  const nextAdvQuizQuestion = () => {
+    if (qIdx + 1 >= advQuestions.length) {
+      setQuizDone(true);
+      confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
+      onFinishAttempt('quiz_2026_11_28', quizScore, advQuestions.length);
+    } else {
+      setSelectedOpt(null);
+      setQIdx((i) => i + 1);
     }
   };
 
@@ -266,7 +324,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
         <div className="flex flex-wrap gap-2">
           {[
             { id: 'flashcards', label: '🃏 閃卡' },
-            { id: 'quiz', label: '🎧 聽音選擇' },
+            { id: 'quiz', label: isAdvancedEdition ? `🔥 進階 ${advQuestions.length} 題` : '🎧 聽音選擇' },
             { id: 'spelling', label: '🔤 拼字闖關' },
             ...(scramblePool.length > 0 ? [{ id: 'scramble', label: '🚂 句子火車' }] : []),
           ].map((m) => (
@@ -324,7 +382,9 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
             >
               {/* Front */}
               <div className="absolute inset-0 backface-hidden rounded-[2rem] bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-100 border-4 border-amber-300 flex flex-col items-center justify-center p-6 sm:p-8 text-center shadow-inner overflow-hidden">
-                <div className="text-7xl sm:text-8xl mb-4">{currentCard.emoji}</div>
+                <div className="mb-4">
+                  <VocabVisual emoji={currentCard.emoji} visualId={currentCard.visualId} size="xl" />
+                </div>
                 <div
                   className={`${
                     currentCard.en.length >= 15
@@ -348,7 +408,9 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
 
               {/* Back */}
               <div className="absolute inset-0 backface-hidden rotate-y-180 rounded-[2rem] bg-gradient-to-br from-sky-500 to-indigo-600 text-white border-4 border-sky-300 flex flex-col items-center justify-center p-6 sm:p-8 text-center shadow-lg overflow-hidden">
-                <div className="text-6xl sm:text-7xl mb-3">{currentCard.emoji}</div>
+                <div className="mb-3">
+                  <VocabVisual emoji={currentCard.emoji} visualId={currentCard.visualId} size="lg" />
+                </div>
                 <div
                   className={`${
                     currentCard.zh.length >= 10
@@ -440,8 +502,159 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
         </div>
       )}
 
-      {/* ==================== TAB 2: LARGE QUIZ ==================== */}
-      {tab === 'quiz' && (
+      {/* ==================== TAB 2A: ADVANCED 2026/11/28 16-QUESTION CHALLENGE ==================== */}
+      {tab === 'quiz' && isAdvancedEdition && (
+        <div className="bg-white rounded-[2rem] p-5 sm:p-8 shadow-md border-3 border-orange-200 max-w-4xl w-full mx-auto">
+          {quizDone ? (
+            <div className="text-center py-8 space-y-5">
+              <Trophy className="w-20 h-20 text-amber-400 mx-auto animate-bounce" />
+              <div className="inline-block px-4 py-1.5 rounded-full bg-orange-100 text-orange-900 text-sm font-black">
+                🔥 2026/11/28 進階雙倍挑戰版・16 題零重複
+              </div>
+              <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900">
+                高難度闖關完成！得分 {quizScore} / {advQuestions.length}
+              </h3>
+              <p className="text-lg text-slate-600 font-bold">
+                {quizScore >= 14
+                  ? '🏆 太神了 Liam！這 16 題進階題全部難不倒你！'
+                  : quizScore >= 10
+                    ? '🌟 很棒的表現！再挑戰一次就能衝上滿分！'
+                    : '💪 進階題比較有挑戰性，看過解析再練一次就會超順！'}
+              </p>
+              <button
+                onClick={() => switchTab('quiz')}
+                className="inline-flex items-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 active:scale-95 text-white font-extrabold text-xl cursor-pointer shadow-md"
+              >
+                <RotateCcw className="w-6 h-6" />
+                重新洗牌再挑戰 16 題
+              </button>
+            </div>
+          ) : advQuestions[qIdx] ? (
+            <div className="space-y-4">
+              {/* Progress & Category Header */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm sm:text-base font-black text-white bg-gradient-to-r from-amber-500 to-rose-500 px-3.5 py-1.5 rounded-full whitespace-nowrap">
+                    🔥 第 {qIdx + 1} / {advQuestions.length} 題
+                  </span>
+                  <span className="text-sm sm:text-base font-extrabold text-indigo-900 bg-indigo-100 px-3.5 py-1.5 rounded-full whitespace-nowrap">
+                    {advQuestions[qIdx].category}
+                  </span>
+                </div>
+                <span className="text-base sm:text-lg font-extrabold text-amber-700 whitespace-nowrap">
+                  得分：{quizScore}
+                </span>
+              </div>
+
+              {/* Prompt Stage */}
+              <div className="bg-gradient-to-br from-amber-50 via-orange-50/70 to-rose-50/60 rounded-3xl p-5 sm:p-6 border-2 border-orange-200 space-y-3">
+                <div className="flex items-center gap-4">
+                  {(advQuestions[qIdx].visualEmoji || advQuestions[qIdx].visualId) && (
+                    <VocabVisual
+                      emoji={advQuestions[qIdx].visualEmoji ?? ''}
+                      visualId={advQuestions[qIdx].visualId}
+                      size="lg"
+                    />
+                  )}
+                  <div className="text-xl sm:text-2xl font-black text-slate-900 leading-snug">
+                    {advQuestions[qIdx].prompt}
+                  </div>
+                </div>
+
+                {advQuestions[qIdx].audioText && (
+                  <div className="flex flex-wrap gap-2.5 pt-1">
+                    <button
+                      onClick={() => speakEnglish(advQuestions[qIdx].audioText!, 0.9)}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-extrabold text-base sm:text-lg whitespace-nowrap shadow-xs cursor-pointer"
+                    >
+                      <Volume2 className="w-5 h-5 shrink-0" />
+                      播放題目發音
+                    </button>
+                    <button
+                      onClick={() => speakEnglish(advQuestions[qIdx].audioText!, 0.58)}
+                      className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-95 text-white font-extrabold text-base whitespace-nowrap cursor-pointer"
+                    >
+                      <Turtle className="w-5 h-5 shrink-0" />
+                      慢速
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* 4 Distinct Options */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {advQuestions[qIdx].shuffledOptions.map((opt, idx) => {
+                  const isTarget = opt === advQuestions[qIdx].answer;
+                  const isPicked = selectedOpt === opt;
+                  const letters = ['A', 'B', 'C', 'D'];
+                  let btnStyle =
+                    'bg-slate-50 hover:bg-amber-50 border-slate-200 text-slate-900';
+                  if (selectedOpt) {
+                    if (isTarget) {
+                      btnStyle =
+                        'bg-emerald-50 border-emerald-500 text-emerald-950 ring-4 ring-emerald-200';
+                    } else if (isPicked) {
+                      btnStyle = 'bg-rose-50 border-rose-400 text-rose-900';
+                    } else {
+                      btnStyle = 'bg-slate-50 border-slate-200 opacity-50';
+                    }
+                  }
+
+                  return (
+                    <button
+                      key={opt}
+                      onClick={() => handleAdvQuizPick(opt)}
+                      className={`p-4 sm:p-5 rounded-3xl border-3 font-extrabold text-left flex items-center gap-3 transition active:scale-[0.98] cursor-pointer ${btnStyle}`}
+                    >
+                      <span className="w-10 h-10 rounded-xl bg-white/90 border-2 border-slate-200 text-slate-700 font-black text-lg flex items-center justify-center shrink-0">
+                        {letters[idx]}
+                      </span>
+                      <span
+                        className={`${
+                          opt.length > 26 ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+                        } leading-snug`}
+                      >
+                        {opt}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Instant Explanation & Next Button */}
+              {selectedOpt && (
+                <div
+                  className={`p-4 sm:p-5 rounded-3xl border-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    selectedOpt === advQuestions[qIdx].answer
+                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                      : 'bg-amber-50 border-amber-400 text-amber-950'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="text-lg font-black">
+                      {selectedOpt === advQuestions[qIdx].answer
+                        ? '🎉 答對了！太厲害！'
+                        : `💡 正確答案是：${advQuestions[qIdx].answer}`}
+                    </div>
+                    <div className="text-base font-bold opacity-90">
+                      解析：{advQuestions[qIdx].explanation}
+                    </div>
+                  </div>
+                  <button
+                    onClick={nextAdvQuizQuestion}
+                    className="px-7 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-extrabold text-lg whitespace-nowrap shrink-0 cursor-pointer shadow-md"
+                  >
+                    {qIdx + 1 >= advQuestions.length ? '查看總成績 🏆' : '下一題 →'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* ==================== TAB 2B: CLASSIC 2026/11/11 QUIZ ==================== */}
+      {tab === 'quiz' && !isAdvancedEdition && (
         <div className="bg-white rounded-[2rem] p-6 sm:p-10 shadow-md border-2 border-sky-200 max-w-3xl mx-auto">
           {quizDone ? (
             <div className="text-center py-10 space-y-5">
@@ -495,7 +708,13 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                 ) : (
                   <div className="space-y-2">
                     <p className="text-lg font-extrabold text-indigo-700">👀 看中文選英文：</p>
-                    <div className="text-7xl py-1">{quizQuestions[qIdx].target.emoji}</div>
+                    <div className="flex justify-center py-1">
+                      <VocabVisual
+                        emoji={quizQuestions[qIdx].target.emoji}
+                        visualId={quizQuestions[qIdx].target.visualId}
+                        size="xl"
+                      />
+                    </div>
                     <div className="text-4xl font-extrabold text-slate-900">
                       {quizQuestions[qIdx].target.zh}
                     </div>
@@ -532,7 +751,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                       onClick={() => handleQuizPick(opt)}
                       className={`p-4 sm:p-5 rounded-3xl border-3 font-extrabold text-left flex items-center gap-3.5 transition active:scale-[0.98] cursor-pointer overflow-hidden ${btnStyle}`}
                     >
-                      <span className="text-4xl sm:text-5xl shrink-0">{opt.emoji}</span>
+                      <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="md" />
                       <div className="min-w-0">
                         <div className={`${optSize} leading-snug whitespace-nowrap truncate`}>
                           {optLabel}
@@ -633,8 +852,14 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
               </div>
 
               {/* Prompt Box */}
-              <div className="bg-emerald-50/80 border-2 border-emerald-200 rounded-3xl p-7 text-center space-y-4">
-                <div className="text-7xl">{currentSpellWord.emoji}</div>
+              <div className="bg-emerald-50/80 border-2 border-emerald-200 rounded-3xl p-6 text-center space-y-3">
+                <div className="flex justify-center">
+                  <VocabVisual
+                    emoji={currentSpellWord.emoji}
+                    visualId={currentSpellWord.visualId}
+                    size="xl"
+                  />
+                </div>
                 <div className="text-3xl sm:text-4xl font-extrabold text-slate-900">
                   {currentSpellWord.zh}
                 </div>

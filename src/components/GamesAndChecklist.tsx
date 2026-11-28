@@ -17,6 +17,7 @@ import {
 } from '../data/curriculum';
 import { speakEnglish, playSuccessChime, playGentleRetry } from '../lib/speech';
 import { PagedBookFrame, BookPageSpec } from './PagedBookFrame';
+import { VocabVisual } from './VocabVisual';
 
 interface GamesAndChecklistProps {
   activeSubView: 'magic_e' | 'board_game' | 'word_hunt' | 'checklist' | 'dictionary';
@@ -240,8 +241,12 @@ export const GamesAndChecklist: React.FC<GamesAndChecklistProps> = ({
                   : 'bg-amber-50 hover:bg-amber-100/80 text-slate-900 border-amber-300 shadow-md'
               }`}
             >
-              <div className="text-8xl mb-4">
-                {hasE ? pair.longEmoji : pair.shortEmoji}
+              <div className="flex justify-center mb-4">
+                <VocabVisual
+                  emoji={hasE ? pair.longEmoji : pair.shortEmoji}
+                  visualId={hasE ? pair.longVisualId : pair.shortVisualId}
+                  size="xl"
+                />
               </div>
 
               <div className="flex items-center justify-center gap-2 my-4">
@@ -659,7 +664,7 @@ export const GamesAndChecklist: React.FC<GamesAndChecklistProps> = ({
                     >
                       <div className="flex items-center justify-between gap-2 w-full">
                         <div className="flex items-center gap-2">
-                          <span className="text-3xl leading-none shrink-0">{item.emoji}</span>
+                          <VocabVisual emoji={item.emoji} visualId={item.visualId} size="sm" />
                           <span className="inline-block text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-slate-900 text-white whitespace-nowrap">
                             {item.unitBadge}
                           </span>

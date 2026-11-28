@@ -24,6 +24,11 @@ import {
   VocabItem,
   getAllVocabWithUnit,
 } from './data/curriculum';
+import type { AppEditionId } from './data/editions';
+import {
+  getAdvancedQuestionsForUnit,
+  ADVANCED_EXTRA_SENTENCES,
+} from './data/advancedQuestions';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeLauncher, ShelfTab } from './components/HomeLauncher';
 import { UnitExplorer } from './components/UnitExplorer';
@@ -65,6 +70,18 @@ export const App: React.FC = () => {
     const saved = window.localStorage.getItem('liam_font_xl');
     return saved === null ? true : saved === '1';
   });
+
+  // Edition switcher: preserve 2026/11/11 classic edition + default to 2026/11/28 advanced 2x edition
+  const [edition, setEdition] = useState<AppEditionId>(() => {
+    if (typeof window === 'undefined') return '2026-11-28';
+    const saved = window.localStorage.getItem('liam_edition');
+    return saved === '2026-11-11' || saved === '2026-11-28' ? saved : '2026-11-28';
+  });
+
+  const handleChangeEdition = (nextEd: AppEditionId) => {
+    setEdition(nextEd);
+    window.localStorage.setItem('liam_edition', nextEd);
+  };
 
   // Step 1: Dedicated Chapter Selection Shelf, Step 2: Page-by-Page Content View
   const [shelfTab, setShelfTab] = useState<ShelfTab>('core');
@@ -419,6 +436,15 @@ export const App: React.FC = () => {
               <div className="font-extrabold text-slate-800 text-base sm:text-xl truncate">
                 {activeScreenTitle}
               </div>
+              <span
+                className={`hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${
+                  edition === '2026-11-28'
+                    ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                    : 'bg-sky-100 text-sky-800 border border-sky-300'
+                }`}
+              >
+                📅 {edition.replace(/-/g, '/')}
+              </span>
             </div>
           )}
 
@@ -512,6 +538,8 @@ export const App: React.FC = () => {
       <main className="flex-1 min-h-0 max-w-6xl w-full mx-auto px-4 sm:px-6 py-3 overflow-hidden">
         {view.kind === 'home' && (
           <HomeLauncher
+            edition={edition}
+            onChangeEdition={handleChangeEdition}
             shelfTab={shelfTab}
             onChangeShelfTab={setShelfTab}
             wordProgressMap={wordProgressMap}
@@ -537,7 +565,12 @@ export const App: React.FC = () => {
 
         {view.kind === 'practice' && (
           <PracticeArena
+            key={`${edition}-${view.unitId}-${view.initialTab}`}
             unitId={view.isMistakeReview ? 'mistakes' : currentUnit.id}
+            edition={view.isMistakeReview ? '2026-11-11' : edition}
+            advancedQuestions={
+              view.isMistakeReview ? [] : getAdvancedQuestionsForUnit(currentUnit.id)
+            }
             unitTitle={
               view.isMistakeReview
                 ? `📌 Liam 的錯題複習特訓營（共 ${mistakeVocabList.length} 字）`
@@ -548,7 +581,11 @@ export const App: React.FC = () => {
                 ? mistakeVocabList
                 : currentUnit.vocab
             }
-            sentences={currentUnit.sentences}
+            sentences={
+              edition === '2026-11-28' && !view.isMistakeReview
+                ? [...currentUnit.sentences, ...(ADVANCED_EXTRA_SENTENCES[currentUnit.id] ?? [])]
+                : currentUnit.sentences
+            }
             wordProgressMap={wordProgressMap}
             onRecordWordResult={handleRecordWordResult}
             onFinishAttempt={(mode, score, total) =>

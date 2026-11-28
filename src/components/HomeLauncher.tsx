@@ -1,11 +1,15 @@
 import React from 'react';
-import { ChevronRight, Star, CheckCircle2, Trophy } from 'lucide-react';
+import { ChevronRight, Star, CheckCircle2, Trophy, Calendar, ShieldCheck } from 'lucide-react';
 import { UNITS_DATA } from '../data/curriculum';
+import { APP_EDITIONS, AppEditionId } from '../data/editions';
+import { getAdvancedQuestionsForUnit } from '../data/advancedQuestions';
 import { WordProgressRow, QuizAttemptRow } from '../lib/supabase';
 
 export type ShelfTab = 'core' | 'starter' | 'culture' | 'games';
 
 interface HomeLauncherProps {
+  edition: AppEditionId;
+  onChangeEdition: (ed: AppEditionId) => void;
   shelfTab: ShelfTab;
   onChangeShelfTab: (tab: ShelfTab) => void;
   wordProgressMap: Record<string, WordProgressRow>;
@@ -17,6 +21,8 @@ interface HomeLauncherProps {
 }
 
 export const HomeLauncher: React.FC<HomeLauncherProps> = ({
+  edition,
+  onChangeEdition,
   shelfTab,
   onChangeShelfTab,
   wordProgressMap,
@@ -26,6 +32,8 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   onOpenExtraTopic,
   onOpenGame,
 }) => {
+  const isAdvanced = edition === '2026-11-28';
+  const activeEditionMeta = APP_EDITIONS.find((e) => e.id === edition) ?? APP_EDITIONS[1];
   const shelfTabs: { id: ShelfTab; emoji: string; label: string; sub: string }[] = [
     { id: 'core', emoji: '🌟', label: '核心單元', sub: 'Units 1–4 & Reviews' },
     { id: 'starter', emoji: '🐾', label: '課前準備', sub: 'Starter & Get Ready' },
@@ -96,7 +104,11 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
           )}
 
           <div className="pt-1 flex items-center justify-between text-amber-700 font-extrabold text-base">
-            <span>點選進入翻頁學習</span>
+            <span className="whitespace-nowrap">
+              {isAdvanced
+                ? `🔥 進階 ${getAdvancedQuestionsForUnit(u.id).length} 題挑戰`
+                : '點選進入翻頁學習'}
+            </span>
             <span className="w-9 h-9 rounded-full bg-amber-100 group-hover:bg-amber-400 group-hover:text-slate-950 flex items-center justify-center transition">
               <ChevronRight className="w-5 h-5" />
             </span>
@@ -108,7 +120,69 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
 
   return (
     <div className="h-full flex flex-col justify-between gap-4 overflow-y-auto no-scrollbar py-2">
-      <div className="space-y-5">
+      <div className="space-y-4">
+        {/* Creation-Date Edition Switcher Bar */}
+        <div className="bg-white/95 rounded-[1.75rem] border-2 border-amber-200 p-3 sm:p-3.5 shadow-xs space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-slate-800">
+              <Calendar className="w-5 h-5 text-amber-600 shrink-0" />
+              <span>選擇題庫版本（依創立日期）：</span>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold whitespace-nowrap">
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              全書圖文一致已檢核・0 重複題
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {APP_EDITIONS.map((ed) => {
+              const selected = ed.id === edition;
+              return (
+                <button
+                  key={ed.id}
+                  onClick={() => onChangeEdition(ed.id)}
+                  className={`px-4 py-3 rounded-2xl border-2 text-left transition active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 ${
+                    selected
+                      ? `bg-gradient-to-r ${ed.accentGradient} text-white border-transparent shadow-md`
+                      : 'bg-amber-50/60 hover:bg-amber-100/70 text-slate-800 border-amber-200'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-black text-base sm:text-lg whitespace-nowrap">
+                        📅 {ed.createdDate}
+                      </span>
+                      <span className="font-extrabold text-sm sm:text-base whitespace-nowrap">
+                        {ed.label}
+                      </span>
+                    </div>
+                    <div
+                      className={`text-xs sm:text-sm font-bold mt-0.5 truncate ${
+                        selected ? 'text-white/90' : 'text-slate-500'
+                      }`}
+                    >
+                      {ed.questionMultiplier}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-xl text-xs font-black whitespace-nowrap shrink-0 ${
+                      selected
+                        ? 'bg-white/25 text-white'
+                        : 'bg-white text-amber-800 border border-amber-200'
+                    }`}
+                  >
+                    {ed.shortBadge}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="text-xs sm:text-sm font-bold text-slate-600 px-1">
+            {activeEditionMeta.difficultyLabel}：{activeEditionMeta.description}
+          </div>
+        </div>
+
         {/* Segmented App Category Bar */}
         <div className="bg-white/90 p-2 rounded-[1.75rem] border-2 border-amber-200 shadow-xs grid grid-cols-2 md:grid-cols-4 gap-2">
           {shelfTabs.map((t) => {

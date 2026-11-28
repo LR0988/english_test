@@ -24,6 +24,7 @@ import {
 } from '../lib/speech';
 import { WordProgressRow } from '../lib/supabase';
 import { PagedBookFrame, BookPageSpec } from './PagedBookFrame';
+import { VocabVisual } from './VocabVisual';
 
 interface UnitExplorerProps {
   unit: UnitData;
@@ -49,16 +50,23 @@ const TEEN_TY_PAIRS = [
   { teenNum: 18, teenEn: 'eighteen', tyNum: 80, tyEn: 'eighty', tyNote: '' },
 ];
 
-const SYLLABLE_WORDS = [
+const SYLLABLE_WORDS: {
+  word: string;
+  zh: string;
+  count: number;
+  parts: string;
+  emoji: string;
+  visualId?: string;
+}[] = [
   { word: 'box', zh: '盒子', count: 1, parts: 'box', emoji: '📦' },
   { word: 'pen', zh: '原子筆', count: 1, parts: 'pen', emoji: '🖊️' },
-  { word: 'desk', zh: '書桌', count: 1, parts: 'desk', emoji: '🗄️' },
-  { word: 'under', zh: '在底下', count: 2, parts: 'un · der', emoji: '⬇️' },
-  { word: 'marker', zh: '彩色筆', count: 2, parts: 'mar · ker', emoji: '🖍️' },
+  { word: 'desk', zh: '書桌', count: 1, parts: 'desk', emoji: '🏫', visualId: 'desk' },
+  { word: 'under', zh: '在底下', count: 2, parts: 'un · der', emoji: '📦', visualId: 'prep_under' },
+  { word: 'marker', zh: '彩色筆', count: 2, parts: 'mar · ker', emoji: '🖍️', visualId: 'marker' },
   { word: 'ruler', zh: '尺', count: 2, parts: 'ru · ler', emoji: '📏' },
   { word: 'octopus', zh: '章魚', count: 3, parts: 'oc · to · pus', emoji: '🐙' },
   { word: 'umbrella', zh: '雨傘', count: 3, parts: 'um · brel · la', emoji: '☂️' },
-  { word: 'eraser', zh: '橡皮擦', count: 3, parts: 'e · ra · ser', emoji: '🧼' },
+  { word: 'eraser', zh: '橡皮擦', count: 3, parts: 'e · ra · ser', emoji: '🧽', visualId: 'eraser' },
 ];
 
 const ROOM_DETECTIVE_PUZZLES = [
@@ -164,7 +172,7 @@ export const UnitExplorer: React.FC<UnitExplorerProps> = ({
         {/* Top Row: Emoji + Badges on Left, Audio Buttons Side-by-Side on Right */}
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-4xl sm:text-5xl leading-none shrink-0">{item.emoji}</span>
+            <VocabVisual emoji={item.emoji} visualId={item.visualId} size="md" />
             <span
               className={`text-xs font-extrabold px-2.5 py-1 rounded-full whitespace-nowrap ${tierBadge.cls}`}
             >
@@ -502,7 +510,9 @@ export const UnitExplorer: React.FC<UnitExplorerProps> = ({
                           onClick={() => speakEnglish(w.en)}
                           className="p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-emerald-200 hover:border-emerald-400 active:scale-95 text-center cursor-pointer shadow-xs"
                         >
-                          <div className="text-3xl sm:text-4xl mb-1">{w.emoji}</div>
+                          <div className="flex justify-center mb-1.5">
+                            <VocabVisual emoji={w.emoji} visualId={w.visualId} size="md" />
+                          </div>
                           <div
                             className={`${
                               w.en.length >= 9 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
@@ -930,7 +940,7 @@ export const UnitExplorer: React.FC<UnitExplorerProps> = ({
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <span className="text-3xl leading-none">{item.emoji}</span>
+                          <VocabVisual emoji={item.emoji} visualId={item.visualId} size="sm" />
                           <span className="text-sm font-bold text-slate-600 whitespace-nowrap">
                             {item.zh}
                           </span>

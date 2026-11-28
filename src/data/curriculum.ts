@@ -6,6 +6,7 @@ export interface VocabItem {
   spellTarget: string; // clean word for spelling practice (without article or number annotation)
   zh: string;
   emoji: string;
+  visualId?: string; // verified custom SVG / exact number badge when Unicode emoji is misleading
   tier: WordTier; // core = 黑色應用字彙, recognition = 藍色認識字彙, phonics = 綠色自然發音字彙
   moe1200?: boolean; // 教育部基本 1,200 字詞 (*)
   category?: string;
@@ -24,7 +25,7 @@ export interface SentenceItem {
 export interface PhonicsGroup {
   pattern: string;
   label: string;
-  words: { en: string; zh: string; emoji: string }[];
+  words: { en: string; zh: string; emoji: string; visualId?: string }[];
 }
 
 export interface UnitData {
@@ -130,8 +131,8 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'st_me', en: 'me', spellTarget: 'me', zh: '我', emoji: '🙋🏻‍♂️', tier: 'core', moe1200: true, category: 'Family 家庭成員', page: 'p.5' },
       // Jobs
       { key: 'st_cook', en: 'a cook', spellTarget: 'cook', zh: '廚師', emoji: '🧑🏻‍🍳', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
-      { key: 'st_doctor', en: 'a doctor', spellTarget: 'doctor', zh: '醫生', emoji: '🧑🏻‍⚕️', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
-      { key: 'st_nurse', en: 'a nurse', spellTarget: 'nurse', zh: '護理師', emoji: '🩺', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
+      { key: 'st_doctor', en: 'a doctor', spellTarget: 'doctor', zh: '醫生', emoji: '👨🏻‍⚕️', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
+      { key: 'st_nurse', en: 'a nurse', spellTarget: 'nurse', zh: '護理師', emoji: '👩🏻‍⚕️', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
       { key: 'st_student', en: 'a student', spellTarget: 'student', zh: '學生', emoji: '🎒', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
       { key: 'st_teacher', en: 'a teacher', spellTarget: 'teacher', zh: '老師', emoji: '🧑🏻‍🏫', tier: 'core', moe1200: true, category: 'Jobs 職業', page: 'p.5' },
     ],
@@ -161,10 +162,10 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'ph_hen', en: 'hen', spellTarget: 'hen', zh: '母雞 (-en)', emoji: '🐔', tier: 'phonics', moe1200: true, category: '短母音 e (-en/-et)', page: 'p.6' },
       { key: 'ph_pen', en: 'pen', spellTarget: 'pen', zh: '原子筆 (-en)', emoji: '🖊️', tier: 'phonics', moe1200: true, category: '短母音 e (-en/-et)', page: 'p.6' },
       { key: 'ph_net', en: 'net', spellTarget: 'net', zh: '網子 (-et)', emoji: '🥅', tier: 'phonics', moe1200: true, category: '短母音 e (-en/-et)', page: 'p.6' },
-      { key: 'ph_vet', en: 'vet', spellTarget: 'vet', zh: '獸醫 (-et)', emoji: '🩺', tier: 'phonics', category: '短母音 e (-en/-et)', page: 'p.6' },
+      { key: 'ph_vet', en: 'vet', spellTarget: 'vet', zh: '獸醫 (-et)', emoji: '🐾', visualId: 'vet', tier: 'phonics', category: '短母音 e (-en/-et)', page: 'p.6' },
       { key: 'ph_pig', en: 'pig', spellTarget: 'pig', zh: '豬 (-ig)', emoji: '🐷', tier: 'phonics', moe1200: true, category: '短母音 i (-ig/-it)', page: 'p.6' },
-      { key: 'ph_wig', en: 'wig', spellTarget: 'wig', zh: '假髮 (-ig)', emoji: '🦱', tier: 'phonics', category: '短母音 i (-ig/-it)', page: 'p.6' },
-      { key: 'ph_sit', en: 'sit', spellTarget: 'sit', zh: '坐 (-it)', emoji: '🪑', tier: 'phonics', moe1200: true, category: '短母音 i (-ig/-it)', page: 'p.6' },
+      { key: 'ph_wig', en: 'wig', spellTarget: 'wig', zh: '假髮 (-ig)', emoji: '💇🏻‍♀️', tier: 'phonics', category: '短母音 i (-ig/-it)', page: 'p.6' },
+      { key: 'ph_sit', en: 'sit', spellTarget: 'sit', zh: '坐 (-it)', emoji: '🧘🏻', visualId: 'sit', tier: 'phonics', moe1200: true, category: '短母音 i (-ig/-it)', page: 'p.6' },
       { key: 'ph_kit', en: 'kit', spellTarget: 'kit', zh: '工具箱 (-it)', emoji: '🧰', tier: 'phonics', category: '短母音 i (-ig/-it)', page: 'p.6' },
       { key: 'ph_hot', en: 'hot', spellTarget: 'hot', zh: '熱的 (-ot)', emoji: '🥵', tier: 'phonics', moe1200: true, category: '短母音 o (-ot/-ox)', page: 'p.7' },
       { key: 'ph_pot', en: 'pot', spellTarget: 'pot', zh: '鍋子 (-ot)', emoji: '🍲', tier: 'phonics', moe1200: true, category: '短母音 o (-ot/-ox)', page: 'p.7' },
@@ -172,7 +173,7 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'ph_fox', en: 'fox', spellTarget: 'fox', zh: '狐狸 (-ox)', emoji: '🦊', tier: 'phonics', moe1200: true, category: '短母音 o (-ot/-ox)', page: 'p.7' },
       { key: 'ph_mug', en: 'mug', spellTarget: 'mug', zh: '馬克杯 (-ug)', emoji: '☕', tier: 'phonics', category: '短母音 u (-ug/-un)', page: 'p.7' },
       { key: 'ph_bug', en: 'bug', spellTarget: 'bug', zh: '蟲子 (-ug)', emoji: '🐞', tier: 'phonics', moe1200: true, category: '短母音 u (-ug/-un)', page: 'p.7' },
-      { key: 'ph_bun', en: 'bun', spellTarget: 'bun', zh: '小圓麵包 (-un)', emoji: '🍔', tier: 'phonics', moe1200: true, category: '短母音 u (-ug/-un)', page: 'p.7' },
+      { key: 'ph_bun', en: 'bun', spellTarget: 'bun', zh: '小圓麵包 (-un)', emoji: '🥯', visualId: 'bun', tier: 'phonics', moe1200: true, category: '短母音 u (-ug/-un)', page: 'p.7' },
       { key: 'ph_run', en: 'run', spellTarget: 'run', zh: '跑 (-un)', emoji: '🏃🏻‍♂️', tier: 'phonics', moe1200: true, category: '短母音 u (-ug/-un)', page: 'p.7' },
     ],
     sentences: [
@@ -187,10 +188,10 @@ export const UNITS_DATA: UnitData[] = [
     ],
     phonicsGroups: [
       { pattern: '-ad / -at', label: '短母音 a', words: [{ en: 'dad', zh: '爸爸', emoji: '👨🏻' }, { en: 'mad', zh: '生氣的', emoji: '😠' }, { en: 'bat', zh: '蝙蝠', emoji: '🦇' }, { en: 'cat', zh: '貓', emoji: '🐱' }] },
-      { pattern: '-en / -et', label: '短母音 e', words: [{ en: 'hen', zh: '母雞', emoji: '🐔' }, { en: 'pen', zh: '筆', emoji: '🖊️' }, { en: 'net', zh: '網子', emoji: '🥅' }, { en: 'vet', zh: '獸醫', emoji: '🩺' }] },
-      { pattern: '-ig / -it', label: '短母音 i', words: [{ en: 'pig', zh: '豬', emoji: '🐷' }, { en: 'wig', zh: '假髮', emoji: '🦱' }, { en: 'sit', zh: '坐', emoji: '🪑' }, { en: 'kit', zh: '工具箱', emoji: '🧰' }] },
+      { pattern: '-en / -et', label: '短母音 e', words: [{ en: 'hen', zh: '母雞', emoji: '🐔' }, { en: 'pen', zh: '筆', emoji: '🖊️' }, { en: 'net', zh: '網子', emoji: '🥅' }, { en: 'vet', zh: '獸醫', emoji: '🐾', visualId: 'vet' }] },
+      { pattern: '-ig / -it', label: '短母音 i', words: [{ en: 'pig', zh: '豬', emoji: '🐷' }, { en: 'wig', zh: '假髮', emoji: '💇🏻‍♀️' }, { en: 'sit', zh: '坐', emoji: '🧘🏻', visualId: 'sit' }, { en: 'kit', zh: '工具箱', emoji: '🧰' }] },
       { pattern: '-ot / -ox', label: '短母音 o', words: [{ en: 'hot', zh: '熱的', emoji: '🥵' }, { en: 'pot', zh: '鍋子', emoji: '🍲' }, { en: 'box', zh: '盒子', emoji: '📦' }, { en: 'fox', zh: '狐狸', emoji: '🦊' }] },
-      { pattern: '-ug / -un', label: '短母音 u', words: [{ en: 'mug', zh: '馬克杯', emoji: '☕' }, { en: 'bug', zh: '蟲子', emoji: '🐞' }, { en: 'bun', zh: '小圓麵包', emoji: '🍔' }, { en: 'run', zh: '跑', emoji: '🏃🏻‍♂️' }] },
+      { pattern: '-ug / -un', label: '短母音 u', words: [{ en: 'mug', zh: '馬克杯', emoji: '☕' }, { en: 'bug', zh: '蟲子', emoji: '🐞' }, { en: 'bun', zh: '小圓麵包', emoji: '🥯', visualId: 'bun' }, { en: 'run', zh: '跑', emoji: '🏃🏻‍♂️' }] },
     ],
   },
 
@@ -205,23 +206,23 @@ export const UNITS_DATA: UnitData[] = [
     heroEmoji: '🔢',
     summary: '學習短母音 a 與長母音 a_e（Magic e）的發音變化，並熟記英文數字 11 到 20！',
     vocab: [
-      { key: 'gr_11', en: 'eleven (11)', spellTarget: 'eleven', zh: '十一 (11)', emoji: '1️⃣1️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_12', en: 'twelve (12)', spellTarget: 'twelve', zh: '十二 (12)', emoji: '1️⃣2️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_13', en: 'thirteen (13)', spellTarget: 'thirteen', zh: '十三 (13)', emoji: '1️⃣3️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_14', en: 'fourteen (14)', spellTarget: 'fourteen', zh: '十四 (14)', emoji: '1️⃣4️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_15', en: 'fifteen (15)', spellTarget: 'fifteen', zh: '十五 (15)', emoji: '1️⃣5️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_16', en: 'sixteen (16)', spellTarget: 'sixteen', zh: '十六 (16)', emoji: '1️⃣6️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_17', en: 'seventeen (17)', spellTarget: 'seventeen', zh: '十七 (17)', emoji: '1️⃣7️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_18', en: 'eighteen (18)', spellTarget: 'eighteen', zh: '十八 (18)', emoji: '1️⃣8️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_19', en: 'nineteen (19)', spellTarget: 'nineteen', zh: '十九 (19)', emoji: '1️⃣9️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
-      { key: 'gr_20', en: 'twenty (20)', spellTarget: 'twenty', zh: '二十 (20)', emoji: '2️⃣0️⃣', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_11', en: 'eleven (11)', spellTarget: 'eleven', zh: '十一 (11)', emoji: '11', visualId: 'num_11', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_12', en: 'twelve (12)', spellTarget: 'twelve', zh: '十二 (12)', emoji: '12', visualId: 'num_12', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_13', en: 'thirteen (13)', spellTarget: 'thirteen', zh: '十三 (13)', emoji: '13', visualId: 'num_13', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_14', en: 'fourteen (14)', spellTarget: 'fourteen', zh: '十四 (14)', emoji: '14', visualId: 'num_14', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_15', en: 'fifteen (15)', spellTarget: 'fifteen', zh: '十五 (15)', emoji: '15', visualId: 'num_15', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_16', en: 'sixteen (16)', spellTarget: 'sixteen', zh: '十六 (16)', emoji: '16', visualId: 'num_16', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_17', en: 'seventeen (17)', spellTarget: 'seventeen', zh: '十七 (17)', emoji: '17', visualId: 'num_17', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_18', en: 'eighteen (18)', spellTarget: 'eighteen', zh: '十八 (18)', emoji: '18', visualId: 'num_18', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_19', en: 'nineteen (19)', spellTarget: 'nineteen', zh: '十九 (19)', emoji: '19', visualId: 'num_19', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
+      { key: 'gr_20', en: 'twenty (20)', spellTarget: 'twenty', zh: '二十 (20)', emoji: '20', visualId: 'num_20', tier: 'core', moe1200: true, category: 'Numbers 11–20', page: 'p.14' },
       // Phonics words
       { key: 'gr_cap', en: 'cap', spellTarget: 'cap', zh: '棒球帽', emoji: '🧢', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
-      { key: 'gr_mat', en: 'mat', spellTarget: 'mat', zh: '墊子；腳踏墊', emoji: '🧶', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
+      { key: 'gr_mat', en: 'mat', spellTarget: 'mat', zh: '墊子；腳踏墊', emoji: '🟫', visualId: 'mat', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
       { key: 'gr_tap', en: 'tap', spellTarget: 'tap', zh: '水龍頭', emoji: '🚰', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
       { key: 'gr_cape', en: 'cape', spellTarget: 'cape', zh: '披風', emoji: '🦸🏻', tier: 'phonics', category: 'Phonics a / a_e', page: 'p.12' },
       { key: 'gr_mate', en: 'mate', spellTarget: 'mate', zh: '夥伴', emoji: '🤝', tier: 'phonics', category: 'Phonics a / a_e', page: 'p.12' },
-      { key: 'gr_tape', en: 'tape', spellTarget: 'tape', zh: '膠帶', emoji: '🩹', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
+      { key: 'gr_tape', en: 'tape', spellTarget: 'tape', zh: '膠帶', emoji: '🎞️', visualId: 'tape', tier: 'phonics', moe1200: true, category: 'Phonics a / a_e', page: 'p.12' },
       { key: 'gr_cake', en: 'cake', spellTarget: 'cake', zh: '蛋糕（補充字）', emoji: '🎂', tier: 'recognition', moe1200: true, category: 'Chant 補充', page: 'p.13' },
     ],
     sentences: [
@@ -230,8 +231,8 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'gr_c3', en: 'I take a cap and a cake for Dave.', zh: '我幫 Dave 拿了一頂棒球帽和一個蛋糕。', tag: '核心句型' },
     ],
     phonicsGroups: [
-      { pattern: 'a (短母音 /æ/)', label: 'Short a', words: [{ en: 'cap', zh: '棒球帽', emoji: '🧢' }, { en: 'mat', zh: '墊子', emoji: '🧶' }, { en: 'tap', zh: '水龍頭', emoji: '🚰' }] },
-      { pattern: 'a_e (長母音 /eɪ/)', label: 'Magic a_e', words: [{ en: 'cape', zh: '披風', emoji: '🦸🏻' }, { en: 'mate', zh: '夥伴', emoji: '🤝' }, { en: 'tape', zh: '膠帶', emoji: '🩹' }] },
+      { pattern: 'a (短母音 /æ/)', label: 'Short a', words: [{ en: 'cap', zh: '棒球帽', emoji: '🧢' }, { en: 'mat', zh: '墊子', emoji: '🟫', visualId: 'mat' }, { en: 'tap', zh: '水龍頭', emoji: '🚰' }] },
+      { pattern: 'a_e (長母音 /eɪ/)', label: 'Magic a_e', words: [{ en: 'cape', zh: '披風', emoji: '🦸🏻' }, { en: 'mate', zh: '夥伴', emoji: '🤝' }, { en: 'tape', zh: '膠帶', emoji: '🎞️', visualId: 'tape' }] },
     ],
     chant: {
       title: "Let's Chant! (a & a_e)",
@@ -274,8 +275,8 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'u1_forecast', en: 'weather forecast', spellTarget: 'weather forecast', zh: '天氣預報', emoji: '📺', tier: 'recognition', category: '認識字彙', page: 'p.21' },
       { key: 'u1_taipei', en: 'Taipei', spellTarget: 'Taipei', zh: '臺北', emoji: '🏙️', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
       { key: 'u1_yilan', en: 'Yilan', spellTarget: 'Yilan', zh: '宜蘭', emoji: '🌾', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
-      { key: 'u1_taichung', en: 'Taichung', spellTarget: 'Taichung', zh: '臺中', emoji: '🎭', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
-      { key: 'u1_tainan', en: 'Tainan', spellTarget: 'Tainan', zh: '臺南', emoji: '🏯', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
+      { key: 'u1_taichung', en: 'Taichung', spellTarget: 'Taichung', zh: '臺中', emoji: '🏞️', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
+      { key: 'u1_tainan', en: 'Tainan', spellTarget: 'Tainan', zh: '臺南', emoji: '🏮', tier: 'recognition', category: '臺灣城市', page: 'p.21' },
       // 自然發音 (綠色字)
       { key: 'u1_pet', en: 'pet', spellTarget: 'pet', zh: '寵物', emoji: '🐶', tier: 'phonics', moe1200: true, category: 'Phonics e / e_e', page: 'p.26' },
       { key: 'u1_jet', en: 'jet', spellTarget: 'jet', zh: '噴射機', emoji: '✈️', tier: 'phonics', category: 'Phonics e / e_e', page: 'p.26' },
@@ -332,12 +333,12 @@ export const UNITS_DATA: UnitData[] = [
     summary: '放學鐘聲響起！學會詢問現在幾點鐘、熟記 15～50 時間數字，並比較 -teen 與 -ty 的字尾規律！',
     vocab: [
       // 應用字彙
-      { key: 'u2_15', en: 'fifteen (15)', spellTarget: 'fifteen', zh: '十五 (15)', emoji: '🕒', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
-      { key: 'u2_20', en: 'twenty (20)', spellTarget: 'twenty', zh: '二十 (20)', emoji: '🕓', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
-      { key: 'u2_30', en: 'thirty (30)', spellTarget: 'thirty', zh: '三十 (30)', emoji: '🕧', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
-      { key: 'u2_40', en: 'forty (40)', spellTarget: 'forty', zh: '四十 (40)', emoji: '🕗', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
-      { key: 'u2_50', en: 'fifty (50)', spellTarget: 'fifty', zh: '五十 (50)', emoji: '🕙', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
-      { key: 'u2_25', en: 'twenty-five (25)', spellTarget: 'twenty-five', zh: '二十五 (25)', emoji: '⏱️', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
+      { key: 'u2_15', en: 'fifteen (15)', spellTarget: 'fifteen', zh: '十五 (15)', emoji: '15', visualId: 'num_15', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
+      { key: 'u2_20', en: 'twenty (20)', spellTarget: 'twenty', zh: '二十 (20)', emoji: '20', visualId: 'num_20', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
+      { key: 'u2_30', en: 'thirty (30)', spellTarget: 'thirty', zh: '三十 (30)', emoji: '30', visualId: 'num_30', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.34' },
+      { key: 'u2_40', en: 'forty (40)', spellTarget: 'forty', zh: '四十 (40)', emoji: '40', visualId: 'num_40', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
+      { key: 'u2_50', en: 'fifty (50)', spellTarget: 'fifty', zh: '五十 (50)', emoji: '50', visualId: 'num_50', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
+      { key: 'u2_25', en: 'twenty-five (25)', spellTarget: 'twenty-five', zh: '二十五 (25)', emoji: '25', visualId: 'num_25', tier: 'core', moe1200: true, category: '時間數字應用字彙', page: 'p.35' },
       // 認識字彙
       { key: 'u2_time', en: 'time', spellTarget: 'time', zh: '時間', emoji: '⌚', tier: 'recognition', moe1200: true, category: '認識字彙', page: 'p.34' },
       { key: 'u2_oclock', en: "o'clock", spellTarget: "o'clock", zh: '……點鐘', emoji: '🕰️', tier: 'recognition', moe1200: true, category: '認識字彙', page: 'p.34' },
@@ -403,10 +404,10 @@ export const UNITS_DATA: UnitData[] = [
       { key: 'r1_rainy', en: 'rainy', spellTarget: 'rainy', zh: '下雨的', emoji: '🌧️', tier: 'core', moe1200: true, category: 'Unit 1 精選', page: 'p.43' },
       { key: 'r1_windy', en: 'windy', spellTarget: 'windy', zh: '颳風的', emoji: '💨', tier: 'core', moe1200: true, category: 'Unit 1 精選', page: 'p.43' },
       { key: 'r1_cloudy', en: 'cloudy', spellTarget: 'cloudy', zh: '陰天的', emoji: '☁️', tier: 'core', moe1200: true, category: 'Unit 1 精選', page: 'p.43' },
-      { key: 'r1_thirty', en: 'thirty (30)', spellTarget: 'thirty', zh: '三十 (30)', emoji: '🕧', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
-      { key: 'r1_forty', en: 'forty (40)', spellTarget: 'forty', zh: '四十 (40)', emoji: '🕗', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
-      { key: 'r1_fifty', en: 'fifty (50)', spellTarget: 'fifty', zh: '五十 (50)', emoji: '🕙', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
-      { key: 'r1_twenty_five', en: 'twenty-five (25)', spellTarget: 'twenty-five', zh: '二十五 (25)', emoji: '⏱️', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
+      { key: 'r1_thirty', en: 'thirty (30)', spellTarget: 'thirty', zh: '三十 (30)', emoji: '30', visualId: 'num_30', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
+      { key: 'r1_forty', en: 'forty (40)', spellTarget: 'forty', zh: '四十 (40)', emoji: '40', visualId: 'num_40', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
+      { key: 'r1_fifty', en: 'fifty (50)', spellTarget: 'fifty', zh: '五十 (50)', emoji: '50', visualId: 'num_50', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
+      { key: 'r1_twenty_five', en: 'twenty-five (25)', spellTarget: 'twenty-five', zh: '二十五 (25)', emoji: '25', visualId: 'num_25', tier: 'core', moe1200: true, category: 'Unit 2 精選', page: 'p.44' },
     ],
     sentences: [
       { key: 'r1_s1', en: "How's the weather in Taipei?", zh: '臺北天氣如何？', replyEn: "It's rainy and cold.", replyZh: '既下雨又寒冷。', tag: '核心句型' },
@@ -428,14 +429,14 @@ export const UNITS_DATA: UnitData[] = [
     vocab: [
       // 應用字彙
       { key: 'u3_book', en: 'book', spellTarget: 'book', zh: '書', emoji: '📕', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.52' },
-      { key: 'u3_eraser', en: 'eraser', spellTarget: 'eraser', zh: '橡皮擦', emoji: '🧼', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.52' },
-      { key: 'u3_marker', en: 'marker', spellTarget: 'marker', zh: '簽字筆；彩色筆', emoji: '🖍️', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.52' },
+      { key: 'u3_eraser', en: 'eraser', spellTarget: 'eraser', zh: '橡皮擦', emoji: '🧽', visualId: 'eraser', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.52' },
+      { key: 'u3_marker', en: 'marker', spellTarget: 'marker', zh: '簽字筆；彩色筆', emoji: '🖍️', visualId: 'marker', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.52' },
       { key: 'u3_pen', en: 'pen', spellTarget: 'pen', zh: '原子筆', emoji: '🖊️', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.53' },
       { key: 'u3_pencil', en: 'pencil', spellTarget: 'pencil', zh: '鉛筆', emoji: '✏️', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.53' },
       { key: 'u3_ruler', en: 'ruler', spellTarget: 'ruler', zh: '尺', emoji: '📏', tier: 'core', moe1200: true, category: '文具應用字彙', page: 'p.53' },
       // 認識字彙
-      { key: 'u3_storybook', en: 'storybook', spellTarget: 'storybook', zh: '故事書', emoji: '📚', tier: 'recognition', category: '品格延伸字彙', page: 'p.53' },
-      { key: 'u3_lost_found', en: 'Lost and Found', spellTarget: 'Lost and Found', zh: '失物招領處', emoji: '📥', tier: 'recognition', category: '品格延伸字彙', page: 'p.50' },
+      { key: 'u3_storybook', en: 'storybook', spellTarget: 'storybook', zh: '故事書', emoji: '📖', tier: 'recognition', category: '品格延伸字彙', page: 'p.53' },
+      { key: 'u3_lost_found', en: 'Lost and Found', spellTarget: 'Lost and Found', zh: '失物招領處', emoji: '📦', visualId: 'lost_found', tier: 'recognition', category: '品格延伸字彙', page: 'p.50' },
       // Phonics
       { key: 'u3_cod', en: 'cod', spellTarget: 'cod', zh: '鱈魚', emoji: '🐟', tier: 'phonics', category: 'Phonics o / o_e', page: 'p.58' },
       { key: 'u3_hop', en: 'hop', spellTarget: 'hop', zh: '單腳跳', emoji: '🦘', tier: 'phonics', moe1200: true, category: 'Phonics o / o_e', page: 'p.58' },
@@ -496,19 +497,19 @@ export const UNITS_DATA: UnitData[] = [
     summary: '學習 in / on / under 描述物品位置、認識緊急避難包（Go Bag）與抗震三步驟，還能拍手數單字音節！',
     vocab: [
       // 應用字彙
-      { key: 'u4_in', en: 'in', spellTarget: 'in', zh: '在……裡面', emoji: '📥', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
-      { key: 'u4_on', en: 'on', spellTarget: 'on', zh: '在……上面', emoji: '⬆️', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
-      { key: 'u4_under', en: 'under', spellTarget: 'under', zh: '在……底下', emoji: '⬇️', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
+      { key: 'u4_in', en: 'in', spellTarget: 'in', zh: '在……裡面', emoji: '📦', visualId: 'prep_in', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
+      { key: 'u4_on', en: 'on', spellTarget: 'on', zh: '在……上面', emoji: '📦', visualId: 'prep_on', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
+      { key: 'u4_under', en: 'under', spellTarget: 'under', zh: '在……底下', emoji: '📦', visualId: 'prep_under', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.66' },
       { key: 'u4_box', en: 'box', spellTarget: 'box', zh: '盒子', emoji: '📦', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.67' },
       { key: 'u4_chair', en: 'chair', spellTarget: 'chair', zh: '椅子', emoji: '🪑', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.67' },
-      { key: 'u4_desk', en: 'desk', spellTarget: 'desk', zh: '書桌', emoji: '🗄️', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.67' },
+      { key: 'u4_desk', en: 'desk', spellTarget: 'desk', zh: '書桌', emoji: '🏫', visualId: 'desk', tier: 'core', moe1200: true, category: '位置與家具應用字彙', page: 'p.67' },
       // 認識字彙 & 防災延伸
       { key: 'u4_where', en: 'where', spellTarget: 'where', zh: '哪裡', emoji: '🔍', tier: 'recognition', moe1200: true, category: '認識字彙', page: 'p.66' },
       { key: 'u4_drop', en: 'Drop!', spellTarget: 'drop', zh: '1. 趴下！（抗震步驟一）', emoji: '🧎🏻', tier: 'recognition', category: '抗震保命三步驟', page: 'p.67' },
       { key: 'u4_cover', en: 'Cover!', spellTarget: 'cover', zh: '2. 掩護！（抗震步驟二）', emoji: '🛡️', tier: 'recognition', moe1200: true, category: '抗震保命三步驟', page: 'p.67' },
       { key: 'u4_hold_on', en: 'Hold on!', spellTarget: 'hold on', zh: '3. 穩住！（抗震步驟三）', emoji: '✊', tier: 'recognition', category: '抗震保命三步驟', page: 'p.67' },
       // Go Bag
-      { key: 'u4_first_aid', en: 'first aid kit', spellTarget: 'first aid kit', zh: '急救包', emoji: '🩹', tier: 'recognition', category: 'Go Bag 緊急避難包', page: 'p.69' },
+      { key: 'u4_first_aid', en: 'first aid kit', spellTarget: 'first aid kit', zh: '急救包', emoji: '🏥', visualId: 'first_aid_kit', tier: 'recognition', category: 'Go Bag 緊急避難包', page: 'p.69' },
       { key: 'u4_flashlight', en: 'flashlight', spellTarget: 'flashlight', zh: '手電筒', emoji: '🔦', tier: 'recognition', category: 'Go Bag 緊急避難包', page: 'p.69' },
       { key: 'u4_food', en: 'food', spellTarget: 'food', zh: '食物', emoji: '🥫', tier: 'recognition', moe1200: true, category: 'Go Bag 緊急避難包', page: 'p.69' },
       { key: 'u4_radio', en: 'radio', spellTarget: 'radio', zh: '收音機', emoji: '📻', tier: 'recognition', moe1200: true, category: 'Go Bag 緊急避難包', page: 'p.69' },
@@ -561,10 +562,10 @@ export const UNITS_DATA: UnitData[] = [
     vocab: [
       { key: 'r2_room', en: 'room', spellTarget: 'room', zh: '房間（補充字）', emoji: '🚪', tier: 'recognition', moe1200: true, category: '房間偵探補充', page: 'p.75' },
       { key: 'r2_floor', en: 'floor', spellTarget: 'floor', zh: '地板（補充字）', emoji: '🪵', tier: 'recognition', moe1200: true, category: '房間偵探補充', page: 'p.75' },
-      { key: 'r2_eraser', en: 'eraser', spellTarget: 'eraser', zh: '橡皮擦', emoji: '🧼', tier: 'core', moe1200: true, category: 'Unit 3 精選', page: 'p.76' },
-      { key: 'r2_marker', en: 'marker', spellTarget: 'marker', zh: '彩色筆', emoji: '🖍️', tier: 'core', moe1200: true, category: 'Unit 3 精選', page: 'p.76' },
-      { key: 'r2_under', en: 'under', spellTarget: 'under', zh: '在……底下', emoji: '⬇️', tier: 'core', moe1200: true, category: 'Unit 4 精選', page: 'p.77' },
-      { key: 'r2_desk', en: 'desk', spellTarget: 'desk', zh: '書桌', emoji: '🪑', tier: 'core', moe1200: true, category: 'Unit 4 精選', page: 'p.77' },
+      { key: 'r2_eraser', en: 'eraser', spellTarget: 'eraser', zh: '橡皮擦', emoji: '🧽', visualId: 'eraser', tier: 'core', moe1200: true, category: 'Unit 3 精選', page: 'p.76' },
+      { key: 'r2_marker', en: 'marker', spellTarget: 'marker', zh: '彩色筆', emoji: '🖍️', visualId: 'marker', tier: 'core', moe1200: true, category: 'Unit 3 精選', page: 'p.76' },
+      { key: 'r2_under', en: 'under', spellTarget: 'under', zh: '在……底下', emoji: '📦', visualId: 'prep_under', tier: 'core', moe1200: true, category: 'Unit 4 精選', page: 'p.77' },
+      { key: 'r2_desk', en: 'desk', spellTarget: 'desk', zh: '書桌', emoji: '🏫', visualId: 'desk', tier: 'core', moe1200: true, category: 'Unit 4 精選', page: 'p.77' },
     ],
     sentences: [
       { key: 'r2_s1', en: 'The red toy car is under the desk.', zh: '紅色玩具車在書桌底下。', tag: '核心句型' },
@@ -587,7 +588,7 @@ export const UNITS_DATA: UnitData[] = [
     vocab: [
       { key: 'hw_ghost', en: 'a ghost', spellTarget: 'ghost', zh: '鬼魂', emoji: '👻', tier: 'core', moe1200: true, category: '萬聖節字彙', page: 'p.80' },
       { key: 'hw_jack', en: "a jack-o'-lantern", spellTarget: "jack-o'-lantern", zh: '南瓜燈', emoji: '🎃', tier: 'recognition', category: '萬聖節字彙', page: 'p.80' },
-      { key: 'hw_mummy', en: 'a mummy', spellTarget: 'mummy', zh: '木乃伊', emoji: '🤕', tier: 'recognition', category: '萬聖節字彙', page: 'p.80' },
+      { key: 'hw_mummy', en: 'a mummy', spellTarget: 'mummy', zh: '木乃伊', emoji: '🧻', visualId: 'mummy', tier: 'recognition', category: '萬聖節字彙', page: 'p.80' },
       { key: 'hw_vampire', en: 'a vampire', spellTarget: 'vampire', zh: '吸血鬼', emoji: '🧛🏻', tier: 'recognition', category: '萬聖節字彙', page: 'p.80' },
       { key: 'hw_witch', en: 'a witch', spellTarget: 'witch', zh: '女巫', emoji: '🧙🏻‍♀️', tier: 'core', category: '萬聖節字彙', page: 'p.80' },
     ],
@@ -634,10 +635,20 @@ export const PLAY_AND_SAY_WORDS: { en: string; zh: string; pattern: 'short_o' | 
 ];
 
 // Magic e Folding Cards (Book Pull-out Flap)
-export const MAGIC_E_PAIRS = [
+export const MAGIC_E_PAIRS: {
+  vowel: string;
+  shortWord: string;
+  shortZh: string;
+  shortEmoji: string;
+  shortVisualId?: string;
+  longWord: string;
+  longZh: string;
+  longEmoji: string;
+  longVisualId?: string;
+}[] = [
   { vowel: 'a → a_e', shortWord: 'cap', shortZh: '棒球帽', shortEmoji: '🧢', longWord: 'cape', longZh: '披風', longEmoji: '🦸🏻' },
-  { vowel: 'a → a_e', shortWord: 'mat', shortZh: '墊子', shortEmoji: '🧶', longWord: 'mate', longZh: '夥伴', longEmoji: '🤝' },
-  { vowel: 'a → a_e', shortWord: 'tap', shortZh: '水龍頭', shortEmoji: '🚰', longWord: 'tape', longZh: '膠帶', longEmoji: '🩹' },
+  { vowel: 'a → a_e', shortWord: 'mat', shortZh: '墊子', shortEmoji: '🟫', shortVisualId: 'mat', longWord: 'mate', longZh: '夥伴', longEmoji: '🤝' },
+  { vowel: 'a → a_e', shortWord: 'tap', shortZh: '水龍頭', shortEmoji: '🚰', longWord: 'tape', longZh: '膠帶', longEmoji: '🎞️', longVisualId: 'tape' },
   { vowel: 'e → e_e', shortWord: 'pet', shortZh: '寵物', shortEmoji: '🐶', longWord: 'Pete', longZh: '彼得', longEmoji: '🧑🏻' },
   { vowel: 'i → i_e', shortWord: 'kit', shortZh: '工具箱', shortEmoji: '🧰', longWord: 'kite', longZh: '風箏', longEmoji: '🪁' },
   { vowel: 'i → i_e', shortWord: 'pin', shortZh: '別針', shortEmoji: '🧷', longWord: 'pine', longZh: '松樹', longEmoji: '🌲' },

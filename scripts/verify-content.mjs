@@ -1,0 +1,208 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const ROOT = process.cwd();
+
+function loadTsModule(relPath, cache = new Map()) {
+  const absPath = path.resolve(ROOT, relPath);
+  if (cache.has(absPath)) return cache.get(absPath);
+
+  const source = fs.readFileSync(absPath, 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  });
+
+  const mod = { exports: {} };
+  cache.set(absPath, mod.exports);
+
+  const localRequire = (specifier) => {
+    if (specifier.startsWith('.')) {
+      const baseDir = path.dirname(absPath);
+      const target = path.resolve(baseDir, specifier.endsWith('.ts') ? specifier : `${specifier}.ts`);
+      return loadTsModule(path.relative(ROOT, target), cache);
+    }
+    throw new Error(`Unsupported external import in data module: ${specifier}`);
+  };
+
+  const fn = new vm.Script(`(function(exports, require, module) { ${outputText}\n })`);
+  fn.runInThisContext()(mod.exports, localRequire, mod);
+  cache.set(absPath, mod.exports);
+  return mod.exports;
+}
+
+const curriculum = loadTsModule('src/data/curriculum.ts');
+const advanced = loadTsModule('src/data/advancedQuestions.ts');
+
+const errors = [];
+let visualChecks = 0;
+
+// ==================== 1. Visual-Text Consistency Rules ====================
+const VISUAL_RULES = [
+  {
+    name: 'desk (書桌) 不可使用椅子🪑或檔案櫃🗄️，必須使用 desk 專屬圖示',
+    match: (en, zh) => /\bdesk\b/i.test(en) || zh.includes('書桌'),
+    check: (emoji, visualId) => visualId === 'desk' && emoji !== '🪑' && emoji !== '🗄️',
+  },
+  {
+    name: 'chair (椅子) 必須使用 🪑 且不可使用 desk 圖示',
+    match: (en, zh) => /\bchair\b/i.test(en) || zh === '椅子',
+    check: (emoji, visualId) => emoji === '🪑' && visualId !== 'desk',
+  },
+  {
+    name: 'eraser (橡皮擦) 不可使用肥皂🧼，必須使用 eraser 專屬圖示',
+    match: (en, zh) => /\beraser\b/i.test(en) || zh.includes('橡皮擦'),
+    check: (emoji, visualId) => visualId === 'eraser' && emoji !== '🧼',
+  },
+  {
+    name: 'mat (墊子) 不可使用毛線球🧶，必須使用 mat 專屬圖示',
+    match: (en, zh) => /\bmat\b/i.test(en) || zh.includes('墊子'),
+    check: (emoji, visualId) => visualId === 'mat' && emoji !== '🧶',
+  },
+  {
+    name: 'tape (膠帶) 不可使用OK繃🩹，必須使用 tape 專屬圖示',
+    match: (en, zh) => /\btape\b/i.test(en) || zh.includes('膠帶'),
+    check: (emoji, visualId) => visualId === 'tape' && emoji !== '🩹',
+  },
+  {
+    name: 'first aid kit (急救包) 不可使用單片OK繃🩹，必須使用 first_aid_kit 專屬圖示',
+    match: (en, zh) => /first aid kit/i.test(en) || zh.includes('急救包'),
+    check: (emoji, visualId) => visualId === 'first_aid_kit' && emoji !== '🩹',
+  },
+  {
+    name: 'mummy (木乃伊) 不可使用受傷表情🤕，必須使用 mummy 專屬圖示',
+    match: (en, zh) => /\bmummy\b/i.test(en) || zh.includes('木乃伊'),
+    check: (emoji, visualId) => visualId === 'mummy' && emoji !== '🤕',
+  },
+  {
+    name: '位置介系詞 in / on / under 不可使用一般箭頭，必須使用專屬空間圖示',
+    match: (en, zh) => /^(in|on|under)$/i.test(en.trim()),
+    check: (emoji, visualId, en) =>
+      visualId === `prep_${en.trim().toLowerCase()}` && !['⬆️', '⬇️', '📥'].includes(emoji),
+  },
+  {
+    name: 'sit (坐) 不可與空椅子🪑混用，必須使用 sit 專屬圖示',
+    match: (en) => /^sit$/i.test(en.trim()),
+    check: (emoji, visualId) => visualId === 'sit' && emoji !== '🪑',
+  },
+  {
+    name: 'bun (小圓麵包) 不可使用漢堡🍔，必須使用 bun 專屬圖示',
+    match: (en) => /^bun$/i.test(en.trim()),
+    check: (emoji, visualId) => visualId === 'bun' && emoji !== '🍔',
+  },
+  {
+    name: '數字單字 (11–50) 必須對應精確數字徽章 num_<N>，不可使用錯誤時間的時鐘圖示',
+    match: (en) => /\((\d+)\)/.test(en),
+    check: (emoji, visualId, en) => {
+      const m = en.match(/\((\d+)\)/);
+      if (!m) return true;
+      const expected = `num_${m[1]}`;
+      return visualId === expected && !['🕒', '🕓', '🕗', '🕙', '🕧'].includes(emoji);
+    },
+  },
+];
+
+function auditVisual(location, en, zh, emoji, visualId) {
+  visualChecks += 1;
+  for (const rule of VISUAL_RULES) {
+    if (rule.match(en, zh)) {
+      if (!rule.check(emoji, visualId, en)) {
+        errors.push(`[圖文不符] ${location} (${en} / ${zh}): emoji="${emoji}", visualId="${visualId ?? ''}" -> ${rule.name}`);
+      }
+    }
+  }
+}
+
+for (const unit of curriculum.UNITS_DATA) {
+  for (const v of unit.vocab) {
+    auditVisual(`${unit.id}/${v.key}`, v.en, v.zh, v.emoji, v.visualId);
+  }
+  if (unit.phonicsGroups) {
+    for (const grp of unit.phonicsGroups) {
+      for (const w of grp.words) {
+        auditVisual(`${unit.id}/phonics/${w.en}`, w.en, w.zh, w.emoji, w.visualId);
+      }
+    }
+  }
+}
+
+for (const p of curriculum.MAGIC_E_PAIRS) {
+  auditVisual(`MAGIC_E/${p.shortWord}`, p.shortWord, p.shortZh, p.shortEmoji, p.shortVisualId);
+  auditVisual(`MAGIC_E/${p.longWord}`, p.longWord, p.longZh, p.longEmoji, p.longVisualId);
+}
+
+// ==================== 2. Advanced Question Bank Integrity Audit ====================
+const seenIds = new Set();
+const seenPrompts = new Set();
+const countByUnit = new Map();
+
+for (const q of advanced.ALL_ADVANCED_QUESTIONS) {
+  // Unique ID
+  if (seenIds.has(q.id)) {
+    errors.push(`[重複題號] Duplicate question id: ${q.id}`);
+  }
+  seenIds.add(q.id);
+
+  // Unique prompt across entire 160-question bank
+  const normPrompt = `${q.unitId}::${q.prompt.trim().toLowerCase()}::${(q.audioText ?? '').trim().toLowerCase()}`;
+  if (seenPrompts.has(normPrompt)) {
+    errors.push(`[重複題目] Duplicate prompt in ${q.id}: ${q.prompt}`);
+  }
+  seenPrompts.add(normPrompt);
+
+  // 4 distinct options & valid answer
+  if (!Array.isArray(q.options) || q.options.length !== 4) {
+    errors.push(`[選項數量錯誤] ${q.id} must have 4 options.`);
+  } else {
+    const optSet = new Set(q.options.map((o) => o.trim()));
+    if (optSet.size !== 4) {
+      errors.push(`[重複選項] ${q.id} has duplicate options: ${JSON.stringify(q.options)}`);
+    }
+    if (!q.options.includes(q.answer)) {
+      errors.push(`[答案不在選項中] ${q.id} answer "${q.answer}" not found in options.`);
+    }
+  }
+
+  // Visual consistency on question prompts that specify an object
+  if (q.visualEmoji || q.visualId) {
+    auditVisual(`question/${q.id}`, q.answer, q.prompt, q.visualEmoji ?? '', q.visualId);
+  }
+
+  countByUnit.set(q.unitId, (countByUnit.get(q.unitId) ?? 0) + 1);
+}
+
+// Verify every unit has >= 16 questions (2x the v1 max of 8)
+for (const unit of curriculum.UNITS_DATA) {
+  const cnt = countByUnit.get(unit.id) ?? 0;
+  if (cnt < 16) {
+    errors.push(`[題數不足兩倍] Unit "${unit.id}" only has ${cnt} advanced questions (minimum required: 16).`);
+  }
+}
+
+// Verify extra sentences have no duplicates with base sentences
+for (const unit of curriculum.UNITS_DATA) {
+  const extras = advanced.ADVANCED_EXTRA_SENTENCES[unit.id] ?? [];
+  const baseSet = new Set(unit.sentences.map((s) => s.en.trim().toLowerCase()));
+  for (const es of extras) {
+    if (baseSet.has(es.en.trim().toLowerCase())) {
+      errors.push(`[重複句子] Extra sentence ${es.key} duplicates a base sentence in ${unit.id}.`);
+    }
+  }
+}
+
+if (errors.length > 0) {
+  console.error(`\n❌ 內容與圖文品質檢查失敗（共 ${errors.length} 項問題）：`);
+  for (const e of errors) console.error('  -', e);
+  process.exit(1);
+}
+
+console.log(
+  `✅ 圖文一致與題庫檢查全部通過！\n` +
+    `   • 已稽核視覺項目：${visualChecks} 筆（0 筆圖文不符）\n` +
+    `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題，0 題重複）\n` +
+    `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
+);

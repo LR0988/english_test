@@ -37,6 +37,7 @@ function loadTsModule(relPath, cache = new Map()) {
 
 const curriculum = loadTsModule('src/data/curriculum.ts');
 const advanced = loadTsModule('src/data/advancedQuestions.ts');
+const masterExam = loadTsModule('src/data/examMasterQuestions.ts');
 
 const errors = [];
 let visualChecks = 0;
@@ -135,19 +136,20 @@ for (const p of curriculum.MAGIC_E_PAIRS) {
   auditVisual(`MAGIC_E/${p.longWord}`, p.longWord, p.longZh, p.longEmoji, p.longVisualId);
 }
 
-// ==================== 2. Advanced Question Bank Integrity Audit ====================
+// ==================== 2. Advanced (2026/11/28) & Master Exam (2026/12/12) Audit ====================
 const seenIds = new Set();
 const seenPrompts = new Set();
-const countByUnit = new Map();
+const v2CountByUnit = new Map();
+const v3CountByUnit = new Map();
 
-for (const q of advanced.ALL_ADVANCED_QUESTIONS) {
-  // Unique ID
+for (const q of masterExam.ALL_MASTER_EXAM_QUESTIONS) {
+  // Unique ID across all 240 questions
   if (seenIds.has(q.id)) {
     errors.push(`[重複題號] Duplicate question id: ${q.id}`);
   }
   seenIds.add(q.id);
 
-  // Unique prompt across entire 160-question bank
+  // Unique prompt across entire 240-question bank
   const normPrompt = `${q.unitId}::${q.prompt.trim().toLowerCase()}::${(q.audioText ?? '').trim().toLowerCase()}`;
   if (seenPrompts.has(normPrompt)) {
     errors.push(`[重複題目] Duplicate prompt in ${q.id}: ${q.prompt}`);
@@ -172,14 +174,21 @@ for (const q of advanced.ALL_ADVANCED_QUESTIONS) {
     auditVisual(`question/${q.id}`, q.answer, q.prompt, q.visualEmoji ?? '', q.visualId);
   }
 
-  countByUnit.set(q.unitId, (countByUnit.get(q.unitId) ?? 0) + 1);
+  v3CountByUnit.set(q.unitId, (v3CountByUnit.get(q.unitId) ?? 0) + 1);
+  if (q.id.startsWith('v2_')) {
+    v2CountByUnit.set(q.unitId, (v2CountByUnit.get(q.unitId) ?? 0) + 1);
+  }
 }
 
-// Verify every unit has >= 16 questions (2x the v1 max of 8)
+// Verify every unit has >= 16 questions in v2 and >= 24 questions in v3 Master Exam!
 for (const unit of curriculum.UNITS_DATA) {
-  const cnt = countByUnit.get(unit.id) ?? 0;
-  if (cnt < 16) {
-    errors.push(`[題數不足兩倍] Unit "${unit.id}" only has ${cnt} advanced questions (minimum required: 16).`);
+  const v2Cnt = v2CountByUnit.get(unit.id) ?? 0;
+  const v3Cnt = v3CountByUnit.get(unit.id) ?? 0;
+  if (v2Cnt < 16) {
+    errors.push(`[2026/11/28 題數不足] Unit "${unit.id}" only has ${v2Cnt} v2 questions (min: 16).`);
+  }
+  if (v3Cnt < 24) {
+    errors.push(`[2026/12/12 模擬考題數不足] Unit "${unit.id}" only has ${v3Cnt} master exam questions (min: 24).`);
   }
 }
 
@@ -203,6 +212,7 @@ if (errors.length > 0) {
 console.log(
   `✅ 圖文一致與題庫檢查全部通過！\n` +
     `   • 已稽核視覺項目：${visualChecks} 筆（0 筆圖文不符）\n` +
-    `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題，0 題重複）\n` +
+    `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題）\n` +
+    `   • 2026/12/12 終極模擬考題庫：${masterExam.ALL_MASTER_EXAM_QUESTIONS.length} 題（10 單元 × 24 題，0 題重複）\n` +
     `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
 );

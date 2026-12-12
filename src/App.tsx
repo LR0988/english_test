@@ -29,10 +29,15 @@ import {
   getAdvancedQuestionsForUnit,
   ADVANCED_EXTRA_SENTENCES,
 } from './data/advancedQuestions';
+import {
+  getMasterExamQuestionsForUnit,
+  getGrandMockExamQuestions,
+} from './data/examMasterQuestions';
+import { computeUnitCompletion } from './lib/mastery';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeLauncher, ShelfTab } from './components/HomeLauncher';
 import { UnitExplorer } from './components/UnitExplorer';
-import { PracticeArena } from './components/PracticeArena';
+import { PracticeArena, PracticeTab } from './components/PracticeArena';
 import { CultureAndExtras } from './components/CultureAndExtras';
 import { GamesAndChecklist } from './components/GamesAndChecklist';
 
@@ -42,8 +47,9 @@ type MainView =
   | {
       kind: 'practice';
       unitId: string;
-      initialTab: 'flashcards' | 'quiz' | 'spelling' | 'scramble';
+      initialTab: PracticeTab;
       isMistakeReview?: boolean;
+      isGrandExam?: boolean;
     }
   | { kind: 'extras'; topic: 'sos' | 'taiwan' | 'clocks' }
   | {
@@ -71,11 +77,13 @@ export const App: React.FC = () => {
     return saved === null ? true : saved === '1';
   });
 
-  // Edition switcher: preserve 2026/11/11 classic edition + default to 2026/11/28 advanced 2x edition
+  // Edition switcher: preserve 2026/11/11 & 2026/11/28 + default to 2026/12/12 Master Exam edition
   const [edition, setEdition] = useState<AppEditionId>(() => {
-    if (typeof window === 'undefined') return '2026-11-28';
+    if (typeof window === 'undefined') return '2026-12-12';
     const saved = window.localStorage.getItem('liam_edition');
-    return saved === '2026-11-11' || saved === '2026-11-28' ? saved : '2026-11-28';
+    return saved === '2026-11-11' || saved === '2026-11-28' || saved === '2026-12-12'
+      ? saved
+      : '2026-12-12';
   });
 
   const handleChangeEdition = (nextEd: AppEditionId) => {
@@ -348,14 +356,20 @@ export const App: React.FC = () => {
         (view.kind === 'unit' || view.kind === 'practice') && u.id === view.unitId
     ) ?? UNITS_DATA[5];
 
+  const currentUnitStat =
+    view.kind === 'unit' || (view.kind === 'practice' && !view.isMistakeReview && !view.isGrandExam)
+      ? computeUnitCompletion(currentUnit, wordProgressMap, completedItems, recentAttempts)
+      : null;
+
   const activeScreenTitle = (() => {
     if (view.kind === 'unit') {
       return `${currentUnit.heroEmoji} ${currentUnit.badge}: ${currentUnit.titleEn}`;
     }
     if (view.kind === 'practice') {
+      if (view.isGrandExam) return '👑 全書大會考 (20題)';
       return view.isMistakeReview
         ? '📌 錯題複習特訓營'
-        : `🎮 ${currentUnit.badge} 闖關練習`;
+        : `🎮 ${currentUnit.badge} 測驗闖關`;
     }
     if (view.kind === 'extras') {
       if (view.topic === 'sos') return '🚨 緊急求救寫作 SOS';
@@ -373,9 +387,9 @@ export const App: React.FC = () => {
   })();
 
   return (
-    <div className="h-[100dvh] bg-amber-50/70 flex flex-col overflow-hidden">
-      {/* ==================== NATIVE IPAD APP TOP BAR ==================== */}
-      <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b-2 border-amber-200 shadow-xs">
+    <div className="h-[100dvh] storybook-canvas flex flex-col overflow-hidden">
+      {/* ==================== NATIVE IPAD APP TOP BAR (STITCH GLASS) ==================== */}
+      <header className="shrink-0 z-30 glass-bar border-b border-[#EAE0CE] shadow-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Home Screen shows Liam Profile; Inside Chapter shows prominent Back-to-Chapters button */}
           {view.kind === 'home' ? (
@@ -438,13 +452,20 @@ export const App: React.FC = () => {
               </div>
               <span
                 className={`hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${
-                  edition === '2026-11-28'
-                    ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                    : 'bg-sky-100 text-sky-800 border border-sky-300'
+                  edition === '2026-12-12'
+                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-300'
+                    : edition === '2026-11-28'
+                      ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                      : 'bg-sky-100 text-sky-800 border border-sky-300'
                 }`}
               >
                 📅 {edition.replace(/-/g, '/')}
               </span>
+              {currentUnitStat && (
+                <span className="hidden lg:inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black whitespace-nowrap shrink-0">
+                  完成率 {currentUnitStat.completionPct}%
+                </span>
+              )}
             </div>
           )}
 
@@ -546,6 +567,17 @@ export const App: React.FC = () => {
             completedItems={completedItems}
             recentAttempts={recentAttempts}
             onOpenUnit={(unitId) => setView({ kind: 'unit', unitId })}
+            onQuickStartExam={(unitId, initialTab) =>
+              setView({ kind: 'practice', unitId, initialTab })
+            }
+            onStartGrandExam={() =>
+              setView({
+                kind: 'practice',
+                unitId: 'grand-exam',
+                initialTab: 'quiz',
+                isGrandExam: true,
+              })
+            }
             onOpenExtraTopic={(topic) => setView({ kind: 'extras', topic })}
             onOpenGame={(sub) => setView({ kind: 'games', sub })}
           />
@@ -565,16 +597,37 @@ export const App: React.FC = () => {
 
         {view.kind === 'practice' && (
           <PracticeArena
-            key={`${edition}-${view.unitId}-${view.initialTab}`}
-            unitId={view.isMistakeReview ? 'mistakes' : currentUnit.id}
-            edition={view.isMistakeReview ? '2026-11-11' : edition}
+            key={`${edition}-${view.unitId}-${view.initialTab}-${view.isGrandExam ? 'grand' : 'unit'}`}
+            unitId={
+              view.isGrandExam
+                ? 'grand-exam'
+                : view.isMistakeReview
+                  ? 'mistakes'
+                  : currentUnit.id
+            }
+            edition={
+              view.isGrandExam
+                ? '2026-12-12'
+                : view.isMistakeReview
+                  ? '2026-11-11'
+                  : edition
+            }
+            isGrandExam={view.isGrandExam}
             advancedQuestions={
-              view.isMistakeReview ? [] : getAdvancedQuestionsForUnit(currentUnit.id)
+              view.isGrandExam
+                ? getGrandMockExamQuestions()
+                : view.isMistakeReview
+                  ? []
+                  : edition === '2026-12-12'
+                    ? getMasterExamQuestionsForUnit(currentUnit.id)
+                    : getAdvancedQuestionsForUnit(currentUnit.id)
             }
             unitTitle={
-              view.isMistakeReview
-                ? `📌 Liam 的錯題複習特訓營（共 ${mistakeVocabList.length} 字）`
-                : `${currentUnit.badge}: ${currentUnit.titleEn}`
+              view.isGrandExam
+                ? '👑 全書大會考（橫跨 10 單元・精選 20 題）'
+                : view.isMistakeReview
+                  ? `📌 Liam 的錯題複習特訓營（共 ${mistakeVocabList.length} 字）`
+                  : `${currentUnit.badge}: ${currentUnit.titleEn}`
             }
             vocab={
               view.isMistakeReview && mistakeVocabList.length > 0
@@ -582,7 +635,9 @@ export const App: React.FC = () => {
                 : currentUnit.vocab
             }
             sentences={
-              edition === '2026-11-28' && !view.isMistakeReview
+              (edition === '2026-11-28' || edition === '2026-12-12') &&
+              !view.isMistakeReview &&
+              !view.isGrandExam
                 ? [...currentUnit.sentences, ...(ADVANCED_EXTRA_SENTENCES[currentUnit.id] ?? [])]
                 : currentUnit.sentences
             }
@@ -590,15 +645,19 @@ export const App: React.FC = () => {
             onRecordWordResult={handleRecordWordResult}
             onFinishAttempt={(mode, score, total) =>
               handleFinishAttempt(
-                view.isMistakeReview ? 'mistakes' : currentUnit.id,
+                view.isGrandExam
+                  ? 'grand-exam'
+                  : view.isMistakeReview
+                    ? 'mistakes'
+                    : currentUnit.id,
                 mode,
                 score,
                 total
               )
             }
-            backLabel={view.isMistakeReview ? '返回章節選單' : '返回單元書頁'}
+            backLabel={view.isMistakeReview || view.isGrandExam ? '返回章節選單' : '返回單元書頁'}
             onBack={() =>
-              view.isMistakeReview
+              view.isMistakeReview || view.isGrandExam
                 ? setView({ kind: 'home' })
                 : setView({ kind: 'unit', unitId: currentUnit.id })
             }

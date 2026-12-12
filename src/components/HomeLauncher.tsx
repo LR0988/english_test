@@ -1,9 +1,21 @@
 import React from 'react';
-import { ChevronRight, Star, CheckCircle2, Trophy, Calendar, ShieldCheck } from 'lucide-react';
+import {
+  ChevronRight,
+  Trophy,
+  Calendar,
+  ShieldCheck,
+  Crown,
+  BookOpen,
+  Zap,
+  Award,
+} from 'lucide-react';
 import { UNITS_DATA } from '../data/curriculum';
 import { APP_EDITIONS, AppEditionId } from '../data/editions';
 import { getAdvancedQuestionsForUnit } from '../data/advancedQuestions';
+import { getMasterExamQuestionsForUnit } from '../data/examMasterQuestions';
+import { computeAllUnitsCompletion } from '../lib/mastery';
 import { WordProgressRow, QuizAttemptRow } from '../lib/supabase';
+import { CompletionRing } from './CompletionRing';
 
 export type ShelfTab = 'core' | 'starter' | 'culture' | 'games';
 
@@ -16,6 +28,8 @@ interface HomeLauncherProps {
   completedItems: Record<string, boolean>;
   recentAttempts: QuizAttemptRow[];
   onOpenUnit: (unitId: string) => void;
+  onQuickStartExam: (unitId: string, tab: 'quiz' | 'blitz' | 'match') => void;
+  onStartGrandExam: () => void;
   onOpenExtraTopic: (topic: 'sos' | 'taiwan' | 'clocks') => void;
   onOpenGame: (sub: 'magic_e' | 'board_game' | 'word_hunt' | 'checklist' | 'dictionary') => void;
 }
@@ -29,11 +43,21 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   completedItems,
   recentAttempts,
   onOpenUnit,
+  onQuickStartExam,
+  onStartGrandExam,
   onOpenExtraTopic,
   onOpenGame,
 }) => {
-  const isAdvanced = edition === '2026-11-28';
-  const activeEditionMeta = APP_EDITIONS.find((e) => e.id === edition) ?? APP_EDITIONS[1];
+  const isMasterEdition = edition === '2026-12-12';
+  const isAdvancedEdition = edition === '2026-11-28';
+  const activeEditionMeta = APP_EDITIONS.find((e) => e.id === edition) ?? APP_EDITIONS[2];
+
+  const completionSummary = computeAllUnitsCompletion(
+    wordProgressMap,
+    completedItems,
+    recentAttempts
+  );
+
   const shelfTabs: { id: ShelfTab; emoji: string; label: string; sub: string }[] = [
     { id: 'core', emoji: '🌟', label: '核心單元', sub: 'Units 1–4 & Reviews' },
     { id: 'starter', emoji: '🐾', label: '課前準備', sub: 'Starter & Get Ready' },
@@ -42,168 +66,234 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   ];
 
   const renderUnitCard = (u: (typeof UNITS_DATA)[0]) => {
-    const masteredInUnit = u.vocab.filter(
-      (v) => (wordProgressMap[v.key]?.familiarity ?? 0) >= 2
-    ).length;
-    const totalWords = u.vocab.length;
-    const pct = totalWords > 0 ? Math.round((masteredInUnit / totalWords) * 100) : 0;
-    const doneChecks =
-      u.checklistItems?.filter((c) => completedItems[c.key]).length ?? 0;
+    const stat = completionSummary.byUnitId[u.id];
+    const pct = stat?.completionPct ?? 0;
+    const examCount = isMasterEdition
+      ? getMasterExamQuestionsForUnit(u.id).length
+      : isAdvancedEdition
+        ? getAdvancedQuestionsForUnit(u.id).length
+        : Math.min(8, u.vocab.length);
+
+    const tierChipClass =
+      pct >= 90
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        : pct >= 65
+          ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+          : pct >= 35
+            ? 'bg-orange-50 text-orange-700 border-orange-200'
+            : 'bg-amber-50/80 text-amber-800 border-amber-200';
 
     return (
-      <button
+      <div
         key={u.id}
-        onClick={() => onOpenUnit(u.id)}
-        className="group bg-white rounded-[2rem] border-3 border-amber-200 hover:border-amber-400 p-5 sm:p-6 text-left shadow-sm hover:shadow-xl active:scale-[0.98] transition flex flex-col justify-between gap-4 cursor-pointer"
+        className="tactile-card rounded-[1.85rem] p-5 flex flex-col justify-between gap-3.5"
       >
+        {/* Top Row: Vibrant Icon + Circular Learning Completion Ring */}
         <div className="flex items-start justify-between gap-3">
-          <div
-            className={`w-18 h-18 rounded-3xl bg-gradient-to-br ${u.themeColor} text-white flex items-center justify-center text-4xl shadow-md shrink-0`}
-          >
-            {u.heroEmoji}
-          </div>
-          <span className="px-3.5 py-1 rounded-full bg-amber-100 text-amber-950 text-xs sm:text-sm font-black whitespace-nowrap">
-            {u.pages.split('（')[0]}
-          </span>
-        </div>
-
-        <div className="space-y-1">
-          <div className="text-sm font-black text-sky-700 uppercase tracking-wide whitespace-nowrap">
-            {u.badge}
-          </div>
-          <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug">
-            {u.titleEn}
-          </h3>
-          <p className="text-base font-bold text-slate-600 line-clamp-1">
-            {u.titleZh}
-          </p>
-        </div>
-
-        <div className="space-y-2 pt-1">
-          {totalWords > 0 && (
-            <div>
-              <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-slate-500 mb-1">
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  <Star className="w-4 h-4 fill-amber-400 text-amber-400 shrink-0" />
-                  熟記 {masteredInUnit} / {totalWords} 字
-                </span>
-                {u.checklistItems && (
-                  <span className="inline-flex items-center gap-1 text-emerald-700 whitespace-nowrap">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    檢核 {doneChecks}/{u.checklistItems.length}
-                  </span>
-                )}
-              </div>
-              <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className={`h-full bg-gradient-to-r ${u.themeColor} transition-all`}
-                  style={{ width: `${Math.max(6, pct)}%` }}
-                />
-              </div>
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-15 h-15 rounded-2xl bg-gradient-to-br ${u.themeColor} text-white flex items-center justify-center text-3xl shadow-md shrink-0`}
+            >
+              {u.heroEmoji}
             </div>
-          )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs font-black text-indigo-600 uppercase tracking-wide whitespace-nowrap">
+                  {u.badge}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-[#F7F2E7] text-slate-600 text-[11px] font-extrabold whitespace-nowrap">
+                  {u.pages.split('（')[0]}
+                </span>
+              </div>
+              <h3 className="text-xl font-extrabold text-slate-900 leading-snug mt-0.5 truncate">
+                {u.titleEn}
+              </h3>
+              <p className="text-sm font-bold text-slate-500 line-clamp-1">
+                {u.titleZh}
+              </p>
+            </div>
+          </div>
 
-          <div className="pt-1 flex items-center justify-between text-amber-700 font-extrabold text-base">
-            <span className="whitespace-nowrap">
-              {isAdvanced
-                ? `🔥 進階 ${getAdvancedQuestionsForUnit(u.id).length} 題挑戰`
-                : '點選進入翻頁學習'}
-            </span>
-            <span className="w-9 h-9 rounded-full bg-amber-100 group-hover:bg-amber-400 group-hover:text-slate-950 flex items-center justify-center transition">
-              <ChevronRight className="w-5 h-5" />
+          <div className="flex flex-col items-center gap-1 shrink-0">
+            <CompletionRing percent={pct} size={58} strokeWidth={6} />
+            <span
+              className={`px-2 py-0.5 rounded-full border text-[11px] font-black whitespace-nowrap ${tierChipClass}`}
+            >
+              {stat?.tierLabel ?? '未開始'}
             </span>
           </div>
         </div>
-      </button>
+
+        {/* Middle: Clear 3-Metric Completion Breakdown */}
+        <div className="grid grid-cols-3 gap-1.5 bg-[#FAF6ED] rounded-2xl p-2 border border-[#EFE7D7] text-center">
+          <div className="py-1 px-1 rounded-xl bg-white/90">
+            <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">單字熟記</div>
+            <div className="text-sm font-black text-slate-800 whitespace-nowrap">
+              {stat?.vocabMastered ?? 0}/{stat?.vocabTotal ?? 0}
+            </div>
+          </div>
+          <div className="py-1 px-1 rounded-xl bg-white/90">
+            <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
+              {stat && stat.checklistTotal > 0 ? '自我檢核' : '闖關次數'}
+            </div>
+            <div className="text-sm font-black text-emerald-700 whitespace-nowrap">
+              {stat && stat.checklistTotal > 0
+                ? `${stat.checklistDone}/${stat.checklistTotal}`
+                : `${stat?.attemptsCount ?? 0} 次`}
+            </div>
+          </div>
+          <div className="py-1 px-1 rounded-xl bg-white/90">
+            <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">測驗最高</div>
+            <div className="text-sm font-black text-indigo-700 whitespace-nowrap">
+              {stat && stat.attemptsCount > 0 ? `${stat.quizBestPct}%` : '尚無'}
+            </div>
+          </div>
+        </div>
+
+        {/* Bottom: Tactile Quick Action Buttons */}
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <button
+            onClick={() => onOpenUnit(u.id)}
+            className="tactile-btn py-2.5 px-3 rounded-2xl bg-[#F6F1E6] hover:bg-[#EFE7D6] border border-[#E4D8C1] border-b-[#D5C5A7] text-slate-800 font-extrabold text-sm whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <BookOpen className="w-4 h-4 text-slate-600 shrink-0" />
+            <span>翻頁複習</span>
+          </button>
+
+          <button
+            onClick={() => onQuickStartExam(u.id, 'quiz')}
+            className={`tactile-btn py-2.5 px-3 rounded-2xl font-extrabold text-sm whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
+              isMasterEdition
+                ? 'tactile-indigo'
+                : isAdvancedEdition
+                  ? 'tactile-coral'
+                  : 'tactile-mint'
+            }`}
+          >
+            <Zap className="w-4 h-4 shrink-0" />
+            <span>
+              {isMasterEdition
+                ? `模擬考 ${examCount}題`
+                : isAdvancedEdition
+                  ? `進階 ${examCount}題`
+                  : `測驗 ${examCount}題`}
+            </span>
+          </button>
+        </div>
+      </div>
     );
   };
 
   return (
-    <div className="h-full flex flex-col justify-between gap-4 overflow-y-auto no-scrollbar py-2">
-      <div className="space-y-4">
-        {/* Creation-Date Edition Switcher Bar */}
-        <div className="bg-white/95 rounded-[1.75rem] border-2 border-amber-200 p-3 sm:p-3.5 shadow-xs space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-slate-800">
-              <Calendar className="w-5 h-5 text-amber-600 shrink-0" />
-              <span>選擇題庫版本（依創立日期）：</span>
+    <div className="h-full flex flex-col justify-between gap-3.5 overflow-y-auto no-scrollbar py-1.5">
+      <div className="space-y-3.5">
+        {/* ==================== STITCH HERO: EDITION SWITCHER + BOOK COMPLETION + GRAND EXAM ==================== */}
+        <div className="tactile-card rounded-[2rem] p-3.5 sm:p-4 space-y-3">
+          {/* Row 1: Overall Book Mastery Banner + Grand Exam CTA */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-[#F1E9DA]">
+            <div className="flex items-center gap-3">
+              <CompletionRing percent={completionSummary.overallPct} size={56} strokeWidth={6} />
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-base sm:text-lg font-black text-slate-900">
+                    全書總學習完成率 {completionSummary.overallPct}%
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold whitespace-nowrap">
+                    <Award className="w-3.5 h-3.5 shrink-0" />
+                    精通 {completionSummary.masteredUnitsCount} / {UNITS_DATA.length} 單元
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-slate-500 mt-0.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>Stitch 繪本視覺風格・全書 309 筆圖文一致・240 題零重複</span>
+                </div>
+              </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold whitespace-nowrap">
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              全書圖文一致已檢核・0 重複題
-            </span>
+
+            <button
+              onClick={onStartGrandExam}
+              className="tactile-btn tactile-coral px-5 py-3 rounded-2xl font-black text-sm sm:text-base whitespace-nowrap flex items-center gap-2 shadow-md cursor-pointer"
+            >
+              <Crown className="w-5 h-5 text-amber-200 shrink-0" />
+              <span>全書大會考 (20題)</span>
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {APP_EDITIONS.map((ed) => {
-              const selected = ed.id === edition;
-              return (
-                <button
-                  key={ed.id}
-                  onClick={() => onChangeEdition(ed.id)}
-                  className={`px-4 py-3 rounded-2xl border-2 text-left transition active:scale-[0.98] cursor-pointer flex items-center justify-between gap-3 ${
-                    selected
-                      ? `bg-gradient-to-r ${ed.accentGradient} text-white border-transparent shadow-md`
-                      : 'bg-amber-50/60 hover:bg-amber-100/70 text-slate-800 border-amber-200'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-black text-base sm:text-lg whitespace-nowrap">
-                        📅 {ed.createdDate}
-                      </span>
-                      <span className="font-extrabold text-sm sm:text-base whitespace-nowrap">
-                        {ed.label}
-                      </span>
-                    </div>
-                    <div
-                      className={`text-xs sm:text-sm font-bold mt-0.5 truncate ${
-                        selected ? 'text-white/90' : 'text-slate-500'
-                      }`}
-                    >
-                      {ed.questionMultiplier}
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-xl text-xs font-black whitespace-nowrap shrink-0 ${
+          {/* Row 2: 3 Creation-Date Edition Switcher Buttons */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-extrabold text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-[#FF6B4A] shrink-0" />
+                選擇題庫版本（依創立日期保留歷代版本）：
+              </span>
+              <span className="hidden md:inline text-indigo-700 font-black">
+                目前：{activeEditionMeta.createdDate} {activeEditionMeta.label}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {APP_EDITIONS.map((ed) => {
+                const selected = ed.id === edition;
+                return (
+                  <button
+                    key={ed.id}
+                    onClick={() => onChangeEdition(ed.id)}
+                    className={`tactile-btn px-3.5 py-2.5 rounded-2xl border text-left cursor-pointer flex items-center justify-between gap-2 ${
                       selected
-                        ? 'bg-white/25 text-white'
-                        : 'bg-white text-amber-800 border border-amber-200'
+                        ? `bg-gradient-to-r ${ed.accentGradient} text-white border-transparent ${ed.tactileBorder} shadow-md`
+                        : 'bg-[#FAF6ED] hover:bg-[#F3ECDC] text-slate-800 border-[#EAE0CC] border-b-[#DDD0B6]'
                     }`}
                   >
-                    {ed.shortBadge}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="text-xs sm:text-sm font-bold text-slate-600 px-1">
-            {activeEditionMeta.difficultyLabel}：{activeEditionMeta.description}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-black text-sm sm:text-base whitespace-nowrap">
+                          📅 {ed.createdDate}
+                        </span>
+                        <span className="font-extrabold text-xs sm:text-sm truncate">
+                          {ed.label}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-[11px] sm:text-xs font-bold truncate mt-0.5 ${
+                          selected ? 'text-white/90' : 'text-slate-500'
+                        }`}
+                      >
+                        {ed.shortBadge}
+                      </div>
+                    </div>
+                    {selected && (
+                      <span className="px-2 py-0.5 rounded-full bg-white/25 text-white text-[11px] font-black whitespace-nowrap shrink-0">
+                        使用中
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Segmented App Category Bar */}
-        <div className="bg-white/90 p-2 rounded-[1.75rem] border-2 border-amber-200 shadow-xs grid grid-cols-2 md:grid-cols-4 gap-2">
+        {/* ==================== SEGMENTED CATEGORY BAR ==================== */}
+        <div className="glass-bar p-1.5 rounded-[1.5rem] border border-[#EAE0CE] shadow-xs grid grid-cols-2 md:grid-cols-4 gap-1.5">
           {shelfTabs.map((t) => {
             const active = shelfTab === t.id;
             return (
               <button
                 key={t.id}
                 onClick={() => onChangeShelfTab(t.id)}
-                className={`py-3 px-4 rounded-2xl flex items-center gap-3 text-left transition active:scale-95 cursor-pointer ${
+                className={`py-2.5 px-3.5 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95 cursor-pointer ${
                   active
-                    ? 'bg-slate-900 text-white shadow-md'
-                    : 'hover:bg-amber-50 text-slate-700'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'hover:bg-[#F7F1E3] text-slate-700'
                 }`}
               >
-                <span className="text-3xl shrink-0">{t.emoji}</span>
+                <span className="text-2xl sm:text-3xl shrink-0">{t.emoji}</span>
                 <div className="min-w-0">
-                  <div className="font-extrabold text-base sm:text-lg leading-tight whitespace-nowrap">
+                  <div className="font-extrabold text-sm sm:text-base leading-tight whitespace-nowrap">
                     {t.label}
                   </div>
                   <div
-                    className={`text-xs font-bold truncate ${
+                    className={`text-[11px] font-bold truncate ${
                       active ? 'text-amber-300' : 'text-slate-400'
                     }`}
                   >
@@ -215,7 +305,7 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
           })}
         </div>
 
-        {/* App Icon Cards Grid */}
+        {/* ==================== UNIT & TOPIC CARDS GRID ==================== */}
         {shelfTab === 'core' && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 animate-page-next">
             {UNITS_DATA.filter((u) => u.section === 'core').map(renderUnitCard)}
@@ -261,27 +351,27 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
               <button
                 key={card.id}
                 onClick={() => onOpenExtraTopic(card.id)}
-                className="group bg-white rounded-[2rem] border-3 border-amber-200 hover:border-amber-400 p-6 text-left shadow-sm hover:shadow-xl active:scale-[0.98] transition flex flex-col justify-between gap-4 cursor-pointer"
+                className="group tactile-card rounded-[1.85rem] p-5 text-left active:scale-[0.98] flex flex-col justify-between gap-3.5 cursor-pointer"
               >
                 <div className="flex items-start justify-between">
                   <div
-                    className={`w-18 h-18 rounded-3xl bg-gradient-to-br ${card.gradient} text-white flex items-center justify-center text-4xl shadow-md`}
+                    className={`w-15 h-15 rounded-2xl bg-gradient-to-br ${card.gradient} text-white flex items-center justify-center text-3xl shadow-md`}
                   >
                     {card.emoji}
                   </div>
-                  <span className="px-3.5 py-1 rounded-full bg-amber-100 text-amber-950 text-xs sm:text-sm font-black">
+                  <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black">
                     跨域實境
                   </span>
                 </div>
                 <div className="space-y-1">
-                  <div className="text-sm font-black text-rose-600">{card.badge}</div>
-                  <h3 className="text-2xl font-extrabold text-slate-900">{card.title}</h3>
-                  <p className="text-base font-bold text-slate-600">{card.desc}</p>
+                  <div className="text-xs font-black text-[#FF6B4A]">{card.badge}</div>
+                  <h3 className="text-xl font-extrabold text-slate-900">{card.title}</h3>
+                  <p className="text-sm font-bold text-slate-600">{card.desc}</p>
                 </div>
-                <div className="flex items-center justify-between text-amber-700 font-extrabold text-base">
+                <div className="flex items-center justify-between text-indigo-700 font-extrabold text-sm">
                   <span>點選進入互動書頁</span>
-                  <span className="w-9 h-9 rounded-full bg-amber-100 group-hover:bg-amber-400 flex items-center justify-center">
-                    <ChevronRight className="w-5 h-5" />
+                  <span className="w-8 h-8 rounded-full bg-indigo-50 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition">
+                    <ChevronRight className="w-4 h-4" />
                   </span>
                 </div>
               </button>
@@ -336,26 +426,26 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
               <button
                 key={g.sub}
                 onClick={() => onOpenGame(g.sub)}
-                className="group bg-white rounded-[2rem] border-3 border-amber-200 hover:border-amber-400 p-6 text-left shadow-sm hover:shadow-xl active:scale-[0.98] transition flex flex-col justify-between gap-4 cursor-pointer"
+                className="group tactile-card rounded-[1.85rem] p-5 text-left active:scale-[0.98] flex flex-col justify-between gap-3.5 cursor-pointer"
               >
                 <div className="flex items-start justify-between">
                   <div
-                    className={`w-18 h-18 rounded-3xl bg-gradient-to-br ${g.gradient} text-white flex items-center justify-center text-4xl shadow-md`}
+                    className={`w-15 h-15 rounded-2xl bg-gradient-to-br ${g.gradient} text-white flex items-center justify-center text-3xl shadow-md`}
                   >
                     {g.emoji}
                   </div>
-                  <span className="px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs sm:text-sm font-black">
+                  <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black">
                     {g.badge}
                   </span>
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-2xl font-extrabold text-slate-900">{g.title}</h3>
-                  <p className="text-base font-bold text-slate-600">{g.desc}</p>
+                  <h3 className="text-xl font-extrabold text-slate-900">{g.title}</h3>
+                  <p className="text-sm font-bold text-slate-600">{g.desc}</p>
                 </div>
-                <div className="flex items-center justify-between text-emerald-700 font-extrabold text-base">
+                <div className="flex items-center justify-between text-emerald-700 font-extrabold text-sm">
                   <span>點選開啟遊戲</span>
-                  <span className="w-9 h-9 rounded-full bg-emerald-100 group-hover:bg-emerald-400 group-hover:text-white flex items-center justify-center">
-                    <ChevronRight className="w-5 h-5" />
+                  <span className="w-8 h-8 rounded-full bg-emerald-50 group-hover:bg-emerald-500 group-hover:text-white flex items-center justify-center transition">
+                    <ChevronRight className="w-4 h-4" />
                   </span>
                 </div>
               </button>
@@ -366,16 +456,16 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
 
       {/* Compact Recent Honor Strip on Home Screen */}
       {recentAttempts.length > 0 && (
-        <div className="bg-white/85 rounded-3xl px-5 py-3.5 border-2 border-amber-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm sm:text-base font-extrabold text-slate-700">
-            <Trophy className="w-5 h-5 text-amber-500" />
-            <span>最新闖關榮譽：</span>
+        <div className="glass-bar rounded-2xl px-4 py-2.5 border border-[#EAE0CE] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-700">
+            <Trophy className="w-4 h-4 text-amber-500" />
+            <span>最新測驗紀錄：</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {recentAttempts.slice(0, 3).map((att, idx) => (
               <span
                 key={att.id ?? idx}
-                className="text-sm bg-amber-50 border border-amber-200 rounded-xl px-3 py-1 font-extrabold text-slate-800"
+                className="text-xs sm:text-sm bg-white border border-[#EAE0CE] rounded-xl px-2.5 py-1 font-extrabold text-slate-800"
               >
                 {att.unit_id} ({att.mode})：{att.score}/{att.total_questions}{' '}
                 {'⭐'.repeat(att.stars_earned)}

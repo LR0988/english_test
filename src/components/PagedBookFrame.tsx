@@ -81,7 +81,7 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
     >
       {/* Top Compact Chapter Step Strip */}
       {tagFirstPageList.length > 1 && (
-        <div className="flex items-center justify-between gap-2 bg-white/90 px-3 py-2 rounded-2xl border-2 border-amber-200 shrink-0 overflow-x-auto no-scrollbar">
+        <div className="glass-bar flex items-center justify-between gap-2 px-3 py-2 rounded-2xl border border-[#EAE0CE] shadow-xs shrink-0 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1.5">
             {tagFirstPageList.map((item) => (
               <button
@@ -90,7 +90,7 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
                 className={`px-3.5 py-1.5 rounded-xl text-sm font-extrabold whitespace-nowrap transition active:scale-95 cursor-pointer ${
                   item.active
                     ? 'bg-slate-900 text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-amber-100/70'
+                    : 'text-slate-600 hover:bg-[#F5EFE2]'
                 }`}
               >
                 {item.tag}
@@ -98,7 +98,7 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
             ))}
           </div>
 
-          <span className="text-sm font-black text-amber-800 bg-amber-100 px-3 py-1 rounded-xl whitespace-nowrap">
+          <span className="text-sm font-black text-[#AE3115] bg-[#FFE8E2] px-3 py-1 rounded-xl whitespace-nowrap">
             {currentPage?.title}
           </span>
         </div>
@@ -107,7 +107,7 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
       {/* Center Single Book Page Stage */}
       <div
         key={currentPage?.id ?? safeIdx}
-        className={`flex-1 min-h-0 bg-white rounded-[2rem] border-3 border-amber-200 shadow-lg p-5 sm:p-7 overflow-y-auto flex flex-col justify-center ${
+        className={`flex-1 min-h-0 tactile-card rounded-[2rem] p-5 sm:p-7 overflow-y-auto flex flex-col justify-center ${
           direction === 'next' ? 'animate-page-next' : 'animate-page-prev'
         }`}
       >
@@ -115,20 +115,20 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
       </div>
 
       {/* Bottom Native iPad Page-Turn Controls */}
-      <div className="bg-white/95 rounded-[1.75rem] border-2 border-amber-200 px-4 py-3 flex items-center justify-between gap-3 shadow-sm shrink-0">
+      <div className="glass-bar rounded-[1.75rem] border border-[#EAE0CE] px-4 py-2.5 flex items-center justify-between gap-3 shadow-xs shrink-0">
         <button
           onClick={() => goTo(safeIdx - 1)}
           disabled={safeIdx === 0}
-          className="min-w-32 sm:min-w-40 py-3 px-4 sm:px-5 rounded-2xl bg-slate-100 hover:bg-slate-200 disabled:opacity-35 active:scale-95 text-slate-800 font-extrabold text-base sm:text-xl whitespace-nowrap flex items-center justify-center gap-1.5 transition cursor-pointer disabled:cursor-default"
+          className="tactile-btn min-w-32 sm:min-w-40 py-2.5 px-4 sm:px-5 rounded-2xl bg-[#F4EFE4] hover:bg-[#EAE2D1] border border-[#E2D6BF] border-b-[#D2C2A4] disabled:opacity-35 text-slate-800 font-extrabold text-base sm:text-lg whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-default"
         >
-          <ChevronLeft className="w-6 h-6 shrink-0" />
+          <ChevronLeft className="w-5 h-5 shrink-0" />
           上一頁
         </button>
 
         {/* Page Dots & Counter */}
         <div className="flex flex-col items-center gap-1.5">
           <div className="text-base sm:text-lg font-black text-slate-700 whitespace-nowrap">
-            第 <span className="text-amber-600 text-xl">{safeIdx + 1}</span> / {pages.length} 頁
+            第 <span className="text-[#FF6B4A] text-xl">{safeIdx + 1}</span> / {pages.length} 頁
           </div>
           <div className="hidden sm:flex items-center gap-1.5">
             {pages.map((p, idx) => (
@@ -138,8 +138,8 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
                 aria-label={`跳至第 ${idx + 1} 頁`}
                 className={`h-2.5 rounded-full transition-all cursor-pointer ${
                   idx === safeIdx
-                    ? 'w-7 bg-amber-500'
-                    : 'w-2.5 bg-slate-200 hover:bg-amber-300'
+                    ? 'w-7 bg-[#FF6B4A]'
+                    : 'w-2.5 bg-[#E5DCCB] hover:bg-[#FFB4A3]'
                 }`}
               />
             ))}
@@ -149,15 +149,15 @@ export const PagedBookFrame: React.FC<PagedBookFrameProps> = ({
         {safeIdx < pages.length - 1 ? (
           <button
             onClick={() => goTo(safeIdx + 1)}
-            className="min-w-32 sm:min-w-40 py-3 px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-95 text-white font-extrabold text-base sm:text-xl whitespace-nowrap flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/25 transition cursor-pointer"
+            className="tactile-btn tactile-coral min-w-32 sm:min-w-40 py-2.5 px-4 sm:px-5 rounded-2xl font-extrabold text-base sm:text-lg whitespace-nowrap flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
           >
             下一頁
-            <ChevronRight className="w-6 h-6 shrink-0" />
+            <ChevronRight className="w-5 h-5 shrink-0" />
           </button>
         ) : finishAction ? (
           <button
             onClick={finishAction.onClick}
-            className="min-w-32 sm:min-w-40 py-3 px-4 sm:px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 active:scale-95 text-white font-extrabold text-base sm:text-lg whitespace-nowrap flex items-center justify-center gap-1.5 shadow-md transition cursor-pointer"
+            className="tactile-btn tactile-mint min-w-32 sm:min-w-40 py-2.5 px-4 sm:px-5 rounded-2xl font-extrabold text-base sm:text-lg whitespace-nowrap flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
           >
             {finishAction.label}
           </button>

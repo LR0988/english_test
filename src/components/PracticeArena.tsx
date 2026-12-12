@@ -19,14 +19,16 @@ import type { AdvancedQuestion, AppEditionId } from '../data/editions';
 import { speakEnglish, playSuccessChime, playGentleRetry } from '../lib/speech';
 import { WordProgressRow } from '../lib/supabase';
 import { VocabVisual } from './VocabVisual';
+import { SpeedBlitzMode, VisualMatchQuizMode } from './ExamExtraModes';
 
-type PracticeTab = 'flashcards' | 'quiz' | 'spelling' | 'scramble';
+export type PracticeTab = 'flashcards' | 'quiz' | 'blitz' | 'match' | 'spelling' | 'scramble';
 
 interface PracticeArenaProps {
   unitId: string;
   unitTitle: string;
   edition?: AppEditionId;
   advancedQuestions?: AdvancedQuestion[];
+  isGrandExam?: boolean;
   vocab: VocabItem[];
   sentences: SentenceItem[];
   wordProgressMap: Record<string, WordProgressRow>;
@@ -48,8 +50,9 @@ function shuffleArray<T>(arr: T[]): T[] {
 
 export const PracticeArena: React.FC<PracticeArenaProps> = ({
   unitTitle,
-  edition = '2026-11-28',
+  edition = '2026-12-12',
   advancedQuestions = [],
+  isGrandExam = false,
   vocab,
   sentences,
   wordProgressMap,
@@ -59,9 +62,13 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   backLabel = '返回單元書頁',
   initialTab = 'flashcards',
 }) => {
-  const isAdvancedEdition = edition === '2026-11-28' && advancedQuestions.length > 0;
+  const isMasterEdition = edition === '2026-12-12' && advancedQuestions.length > 0;
+  const isAdvancedEdition =
+    (edition === '2026-11-28' || edition === '2026-12-12') && advancedQuestions.length > 0;
   const [tab, setTab] = useState<PracticeTab>(initialTab);
   const [quizSeed, setQuizSeed] = useState(0);
+  const [retryWrongList, setRetryWrongList] = useState<AdvancedQuestion[] | null>(null);
+  const [wrongAdvQuestions, setWrongAdvQuestions] = useState<AdvancedQuestion[]>([]);
 
   // ==================== 1. Flashcards State ====================
   const [cardIdx, setCardIdx] = useState(0);
@@ -83,15 +90,16 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
     });
   }, [vocab, quizSeed]);
 
-  // ==================== 2B. Advanced (2026/11/28) 16-Question Non-Repeating Quiz ====================
+  // ==================== 2B. Advanced (16Q) & Master Exam (24Q / Grand 20Q) ====================
   const advQuestions = useMemo(() => {
     if (!isAdvancedEdition) return [];
+    const source = retryWrongList && retryWrongList.length > 0 ? retryWrongList : advancedQuestions;
     // Shuffle order & options once per round — strictly 0 duplicate questions!
-    return shuffleArray(advancedQuestions).map((q) => ({
+    return shuffleArray(source).map((q) => ({
       ...q,
       shuffledOptions: shuffleArray([...q.options]),
     }));
-  }, [advancedQuestions, isAdvancedEdition, quizSeed]);
+  }, [advancedQuestions, isAdvancedEdition, quizSeed, retryWrongList]);
 
   const [qIdx, setQIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState<string | null>(null);
@@ -160,6 +168,8 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
     setTab(next);
     setFlipped(false);
     if (next === 'quiz') {
+      setRetryWrongList(null);
+      setWrongAdvQuestions([]);
       setQuizSeed((s) => s + 1);
       setQIdx(0);
       setSelectedOpt(null);
@@ -212,6 +222,9 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
       setQuizScore((s) => s + 1);
     } else {
       playGentleRetry();
+      setWrongAdvQuestions((prev) =>
+        prev.some((x) => x.id === curr.id) ? prev : [...prev, curr]
+      );
     }
   };
 
@@ -219,7 +232,12 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
     if (qIdx + 1 >= advQuestions.length) {
       setQuizDone(true);
       confetti({ particleCount: 95, spread: 75, origin: { y: 0.6 } });
-      onFinishAttempt('quiz_2026_11_28', quizScore, advQuestions.length);
+      const modeName = isGrandExam
+        ? 'grand_exam'
+        : isMasterEdition
+          ? 'exam_2026_12_12'
+          : 'quiz_2026_11_28';
+      onFinishAttempt(modeName, quizScore, advQuestions.length);
     } else {
       setSelectedOpt(null);
       setQIdx((i) => i + 1);
@@ -322,19 +340,38 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
 
         {/* Mode Switcher */}
         <div className="flex flex-wrap gap-2">
-          {[
-            { id: 'flashcards', label: '🃏 閃卡' },
-            { id: 'quiz', label: isAdvancedEdition ? `🔥 進階 ${advQuestions.length} 題` : '🎧 聽音選擇' },
-            { id: 'spelling', label: '🔤 拼字闖關' },
-            ...(scramblePool.length > 0 ? [{ id: 'scramble', label: '🚂 句子火車' }] : []),
-          ].map((m) => (
+          {(isGrandExam
+            ? [
+                { id: 'quiz', label: `👑 大會考 (${advQuestions.length}題)` },
+                { id: 'blitz', label: '⚡ 60秒閃電戰' },
+              ]
+            : [
+                { id: 'flashcards', label: '🃏 閃卡' },
+                {
+                  id: 'quiz',
+                  label: isMasterEdition
+                    ? `📝 模擬考 ${advQuestions.length}題`
+                    : isAdvancedEdition
+                      ? `🔥 進階 ${advQuestions.length}題`
+                      : '🎧 聽音選擇',
+                },
+                ...(isMasterEdition
+                  ? [
+                      { id: 'blitz', label: '⚡ 閃電戰' },
+                      { id: 'match', label: '🧩 配對考' },
+                    ]
+                  : []),
+                { id: 'spelling', label: '🔤 拼字' },
+                ...(scramblePool.length > 0 ? [{ id: 'scramble', label: '🚂 句子火車' }] : []),
+              ]
+          ).map((m) => (
             <button
               key={m.id}
               onClick={() => switchTab(m.id as PracticeTab)}
-              className={`px-4 py-2.5 rounded-2xl font-extrabold text-base transition active:scale-95 cursor-pointer ${
+              className={`tactile-btn px-3.5 py-2 rounded-2xl font-extrabold text-sm sm:text-base whitespace-nowrap cursor-pointer ${
                 tab === m.id
-                  ? 'bg-amber-500 text-white shadow-md shadow-amber-500/25'
-                  : 'bg-amber-50 text-amber-950 hover:bg-amber-100'
+                  ? 'tactile-indigo shadow-sm'
+                  : 'bg-[#FAF6ED] text-slate-800 border border-[#E5DAC6] border-b-[#D5C5A8] hover:bg-[#F3ECDC]'
               }`}
             >
               {m.label}
@@ -506,28 +543,71 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
       {tab === 'quiz' && isAdvancedEdition && (
         <div className="bg-white rounded-[2rem] p-5 sm:p-8 shadow-md border-3 border-orange-200 max-w-4xl w-full mx-auto">
           {quizDone ? (
-            <div className="text-center py-8 space-y-5">
+            <div className="text-center py-6 space-y-5">
               <Trophy className="w-20 h-20 text-amber-400 mx-auto animate-bounce" />
-              <div className="inline-block px-4 py-1.5 rounded-full bg-orange-100 text-orange-900 text-sm font-black">
-                🔥 2026/11/28 進階雙倍挑戰版・16 題零重複
+              <div className="inline-block px-4 py-1.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-900 text-sm font-black">
+                {isGrandExam
+                  ? '👑 2026/12/12 全書大會考完成'
+                  : isMasterEdition
+                    ? `📝 2026/12/12 終極測驗大師版・${advQuestions.length} 題零重複`
+                    : '🔥 2026/11/28 進階雙倍挑戰版・16 題零重複'}
               </div>
               <h3 className="text-3xl sm:text-4xl font-extrabold text-slate-900">
-                高難度闖關完成！得分 {quizScore} / {advQuestions.length}
+                測驗完成！得分 {quizScore} / {advQuestions.length}（
+                {Math.round((quizScore / Math.max(1, advQuestions.length)) * 100)}%）
               </h3>
               <p className="text-lg text-slate-600 font-bold">
-                {quizScore >= 14
-                  ? '🏆 太神了 Liam！這 16 題進階題全部難不倒你！'
-                  : quizScore >= 10
-                    ? '🌟 很棒的表現！再挑戰一次就能衝上滿分！'
-                    : '💪 進階題比較有挑戰性，看過解析再練一次就會超順！'}
+                {quizScore / Math.max(1, advQuestions.length) >= 0.9
+                  ? '🏆 太神了 Liam！這份考卷幾乎滿分，單元完成率大幅提升了！'
+                  : quizScore / Math.max(1, advQuestions.length) >= 0.7
+                    ? '🌟 非常棒的表現！把下面幾題錯題再看一次就能衝滿分！'
+                    : '💪 進階模擬考比較有挑戰性，點下方按鈕專攻錯題就會超熟！'}
               </p>
-              <button
-                onClick={() => switchTab('quiz')}
-                className="inline-flex items-center gap-2.5 px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 active:scale-95 text-white font-extrabold text-xl cursor-pointer shadow-md"
-              >
-                <RotateCcw className="w-6 h-6" />
-                重新洗牌再挑戰 16 題
-              </button>
+
+              {/* Wrong-Answer Review Strip */}
+              {wrongAdvQuestions.length > 0 && (
+                <div className="text-left bg-[#FAF6ED] border border-[#EAE0CE] rounded-3xl p-4 sm:p-5 space-y-2.5 max-h-56 overflow-y-auto">
+                  <div className="text-sm font-black text-rose-700">
+                    📌 本輪錯題重點回顧（共 {wrongAdvQuestions.length} 題）：
+                  </div>
+                  {wrongAdvQuestions.map((wq) => (
+                    <div
+                      key={wq.id}
+                      className="bg-white rounded-2xl p-3 border border-[#EFE6D6] text-sm space-y-0.5"
+                    >
+                      <div className="font-extrabold text-slate-800">{wq.prompt}</div>
+                      <div className="font-black text-emerald-700">✅ 正解：{wq.answer}</div>
+                      <div className="text-xs font-bold text-slate-500">{wq.explanation}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap justify-center gap-3">
+                {wrongAdvQuestions.length > 0 && (
+                  <button
+                    onClick={() => {
+                      setRetryWrongList([...wrongAdvQuestions]);
+                      setWrongAdvQuestions([]);
+                      setQuizSeed((s) => s + 1);
+                      setQIdx(0);
+                      setSelectedOpt(null);
+                      setQuizScore(0);
+                      setQuizDone(false);
+                    }}
+                    className="tactile-btn tactile-coral inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black text-lg cursor-pointer shadow-md"
+                  >
+                    🔁 專攻本輪錯題 ({wrongAdvQuestions.length} 題)
+                  </button>
+                )}
+                <button
+                  onClick={() => switchTab('quiz')}
+                  className="tactile-btn tactile-indigo inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black text-lg cursor-pointer shadow-md"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                  重新洗牌再考一次
+                </button>
+              </div>
             </div>
           ) : advQuestions[qIdx] ? (
             <div className="space-y-4">
@@ -780,6 +860,22 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
             </div>
           ) : null}
         </div>
+      )}
+
+      {/* ==================== TAB 2C: 2026/12/12 SPEED BLITZ (60s) ==================== */}
+      {tab === 'blitz' && advancedQuestions.length > 0 && (
+        <SpeedBlitzMode
+          questions={advancedQuestions}
+          onFinish={(score, total) => onFinishAttempt('speed_blitz', score, total)}
+        />
+      )}
+
+      {/* ==================== TAB 2D: 2026/12/12 VISUAL MATCH EXAM ==================== */}
+      {tab === 'match' && vocab.length > 0 && (
+        <VisualMatchQuizMode
+          vocab={vocab}
+          onFinish={(score, total) => onFinishAttempt('match_quiz', score, total)}
+        />
       )}
 
       {/* ==================== TAB 3: IPAD GIANT TILE SPELLING ==================== */}

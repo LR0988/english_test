@@ -32,6 +32,8 @@
     -webkit-user-select: none;
     word-break: keep-all;
     overflow-wrap: break-word;
+    background-color: #FFFBF2;
+    color: #1E293B;
   }
 
   input, textarea {
@@ -44,8 +46,64 @@
   }
 
   h1, h2, h3, .font-display {
-    font-family: 'Fredoka', 'Nunito', 'Noto Sans TC', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Fredoka', 'Nunito', 'Noto Sans TC', system-ui, sans-serif;
   }
+}
+
+/* ==================== Stitch "Tactile Storybook" Design Tokens ==================== */
+.storybook-canvas {
+  background-color: #FFFBF2;
+  background-image:
+    radial-gradient(at 8% 6%, rgba(255, 107, 74, 0.08) 0px, transparent 42%),
+    radial-gradient(at 92% 10%, rgba(79, 70, 229, 0.08) 0px, transparent 44%),
+    radial-gradient(at 50% 96%, rgba(16, 185, 129, 0.07) 0px, transparent 46%);
+}
+
+.tactile-card {
+  background: rgba(255, 255, 255, 0.96);
+  border: 1.5px solid #EFE6D6;
+  border-bottom: 4px solid #E4D7C1;
+  box-shadow: 0 10px 26px -10px rgba(30, 41, 59, 0.08);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.tactile-card:hover {
+  border-color: #E3C9A8;
+  border-bottom-color: #D9B78E;
+  box-shadow: 0 16px 32px -12px rgba(30, 41, 59, 0.12);
+}
+
+.tactile-btn {
+  border-bottom-width: 4px;
+  transition: transform 0.12s ease, filter 0.12s ease, border-bottom-width 0.12s ease;
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+.tactile-coral {
+  background: linear-gradient(135deg, #FF7B5C 0%, #FF5E3A 100%);
+  border-color: #D94626;
+  color: #FFFFFF;
+}
+
+.tactile-indigo {
+  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+  border-color: #3730A3;
+  color: #FFFFFF;
+}
+
+.tactile-mint {
+  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+  border-color: #047857;
+  color: #FFFFFF;
+}
+
+.glass-bar {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 .perspective-1000 {

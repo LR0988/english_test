@@ -1,4 +1,5 @@
 import { UNITS_DATA, UnitData } from '../data/curriculum';
+import { GEPT_UNITS, GeptUnitData } from '../data/geptElementary';
 import { WordProgressRow, QuizAttemptRow } from './supabase';
 
 export interface UnitCompletionStats {
@@ -95,4 +96,131 @@ export function computeAllUnitsCompletion(
 
   const overallPct = UNITS_DATA.length > 0 ? Math.round(sum / UNITS_DATA.length) : 0;
   return { byUnitId, overallPct, masteredUnitsCount };
+}
+
+// ==================== GEPT Elementary Completion Stats ====================
+export interface GeptUnitCompletionStats {
+  unitId: string;
+  completionPct: number;
+  vocabMastered: number;
+  vocabTotal: number;
+  vocabPct: number;
+  weakCount: number;
+  spellingBestPct: number;
+  quizBestPct: number;
+  attemptsCount: number;
+  tierLabel: '未開始' | '暖身中' | '加強中' | '英檢達人' | '初級滿分王';
+}
+
+export function isGeptWordWeak(
+  wordKey: string,
+  wordProgressMap: Record<string, WordProgressRow>
+): boolean {
+  const row = wordProgressMap[wordKey];
+  if (!row) return false;
+  return !!row.needs_review || (row.wrong_count > 0 && row.familiarity < 3);
+}
+
+export function computeGeptUnitCompletion(
+  unit: GeptUnitData,
+  wordProgressMap: Record<string, WordProgressRow>,
+  attempts: QuizAttemptRow[]
+): GeptUnitCompletionStats {
+  const vocabTotal = unit.words.length;
+  const vocabMastered = unit.words.filter(
+    (w) => (wordProgressMap[w.key]?.familiarity ?? 0) >= 2 && !wordProgressMap[w.key]?.needs_review
+  ).length;
+  const weakCount = unit.words.filter((w) => isGeptWordWeak(w.key, wordProgressMap)).length;
+  const vocabPct = vocabTotal > 0 ? Math.round((vocabMastered / vocabTotal) * 100) : 100;
+
+  const spellingAttempts = attempts.filter(
+    (a) => a.unit_id === unit.id && a.mode === 'gept_spelling' && a.total_questions > 0
+  );
+  const quizAttempts = attempts.filter(
+    (a) =>
+      a.unit_id === unit.id &&
+      (a.mode === 'gept_choice' || a.mode === 'gept_boost') &&
+      a.total_questions > 0
+  );
+
+  const spellingBestPct =
+    spellingAttempts.length > 0
+      ? Math.round(
+          Math.max(...spellingAttempts.map((a) => (a.score / a.total_questions) * 100))
+        )
+      : 0;
+  const quizBestPct =
+    quizAttempts.length > 0
+      ? Math.round(
+          Math.max(...quizAttempts.map((a) => (a.score / a.total_questions) * 100))
+        )
+      : 0;
+
+  const attemptsCount = spellingAttempts.length + quizAttempts.length;
+  const completionPct = Math.round(
+    vocabPct * 0.45 + spellingBestPct * 0.35 + quizBestPct * 0.2
+  );
+
+  const tierLabel: GeptUnitCompletionStats['tierLabel'] =
+    completionPct >= 95
+      ? '初級滿分王'
+      : completionPct >= 75
+        ? '英檢達人'
+        : weakCount > 0 && completionPct > 0
+          ? '加強中'
+          : completionPct > 0
+            ? '暖身中'
+            : '未開始';
+
+  return {
+    unitId: unit.id,
+    completionPct,
+    vocabMastered,
+    vocabTotal,
+    vocabPct,
+    weakCount,
+    spellingBestPct,
+    quizBestPct,
+    attemptsCount,
+    tierLabel,
+  };
+}
+
+export function computeAllGeptCompletion(
+  wordProgressMap: Record<string, WordProgressRow>,
+  attempts: QuizAttemptRow[]
+): {
+  byUnitId: Record<string, GeptUnitCompletionStats>;
+  overallPct: number;
+  masteredWords: number;
+  totalWords: number;
+  totalWeakWords: number;
+  masteredUnitsCount: number;
+} {
+  const byUnitId: Record<string, GeptUnitCompletionStats> = {};
+  let sumPct = 0;
+  let masteredWords = 0;
+  let totalWords = 0;
+  let totalWeakWords = 0;
+  let masteredUnitsCount = 0;
+
+  for (const unit of GEPT_UNITS) {
+    const stat = computeGeptUnitCompletion(unit, wordProgressMap, attempts);
+    byUnitId[unit.id] = stat;
+    sumPct += stat.completionPct;
+    masteredWords += stat.vocabMastered;
+    totalWords += stat.vocabTotal;
+    totalWeakWords += stat.weakCount;
+    if (stat.completionPct >= 80) masteredUnitsCount += 1;
+  }
+
+  const overallPct = GEPT_UNITS.length > 0 ? Math.round(sumPct / GEPT_UNITS.length) : 0;
+  return {
+    byUnitId,
+    overallPct,
+    masteredWords,
+    totalWords,
+    totalWeakWords,
+    masteredUnitsCount,
+  };
 }

@@ -33,13 +33,20 @@ import {
   getMasterExamQuestionsForUnit,
   getGrandMockExamQuestions,
 } from './data/examMasterQuestions';
-import { computeUnitCompletion } from './lib/mastery';
+import {
+  GEPT_UNITS,
+  GeptWordItem,
+  getAllGeptWords,
+  getGeptUnitById,
+} from './data/geptElementary';
+import { computeUnitCompletion, computeGeptUnitCompletion } from './lib/mastery';
 import { LoginScreen } from './components/LoginScreen';
 import { HomeLauncher, ShelfTab } from './components/HomeLauncher';
 import { UnitExplorer } from './components/UnitExplorer';
 import { PracticeArena, PracticeTab } from './components/PracticeArena';
 import { CultureAndExtras } from './components/CultureAndExtras';
 import { GamesAndChecklist } from './components/GamesAndChecklist';
+import { GeptTrainer, GeptTrainerTab } from './components/GeptTrainer';
 
 type MainView =
   | { kind: 'home' }
@@ -50,6 +57,12 @@ type MainView =
       initialTab: PracticeTab;
       isMistakeReview?: boolean;
       isGrandExam?: boolean;
+    }
+  | {
+      kind: 'gept';
+      unitId: string;
+      initialTab: GeptTrainerTab;
+      isAllUnitsBoost?: boolean;
     }
   | { kind: 'extras'; topic: 'sos' | 'taiwan' | 'clocks' }
   | {
@@ -191,25 +204,33 @@ export const App: React.FC = () => {
     setSyncing(false);
   };
 
-  // Record Word Progress
+  // Record Word Progress (supports Wonder World 2 + GEPT Elementary)
   const handleRecordWordResult = async (
     word: VocabItem,
     isCorrect: boolean,
-    familiarityOverride?: number
+    familiarityOverride?: number,
+    unitIdOverride?: string
   ) => {
     if (!session?.user?.id) return;
     const existing = wordProgressMap[word.key];
     const nextCorrect = (existing?.correct_count ?? 0) + (isCorrect ? 1 : 0);
     const nextWrong = (existing?.wrong_count ?? 0) + (isCorrect ? 0 : 1);
-    const nextFam =
-      familiarityOverride ??
-      (isCorrect
-        ? Math.min(3, (existing?.familiarity ?? 0) + 1)
-        : Math.max(1, (existing?.familiarity ?? 1) - 1));
-    const nextNeedsReview = !isCorrect ? true : nextCorrect >= 2 ? false : existing?.needs_review ?? false;
+    const nextFam = !isCorrect
+      ? (familiarityOverride ?? 0)
+      : (familiarityOverride ?? Math.min(3, (existing?.familiarity ?? 0) + 1));
+
+    // Previously missed words must reach familiarity 3 before clearing needs_review
+    const nextNeedsReview = !isCorrect
+      ? true
+      : existing?.needs_review
+        ? nextFam < 3
+        : false;
 
     const unitOwner =
-      UNITS_DATA.find((u) => u.vocab.some((v) => v.key === word.key))?.id ?? 'unit-1';
+      unitIdOverride ??
+      UNITS_DATA.find((u) => u.vocab.some((v) => v.key === word.key))?.id ??
+      GEPT_UNITS.find((u) => u.words.some((w) => w.key === word.key))?.id ??
+      'unit-1';
 
     const updatedRow: WordProgressRow = {
       word_key: word.key,
@@ -236,6 +257,27 @@ export const App: React.FC = () => {
     setSyncing(false);
   };
 
+  const handleRecordGeptWord = (
+    word: GeptWordItem,
+    isCorrect: boolean,
+    familiarityOverride?: number
+  ) => {
+    handleRecordWordResult(
+      {
+        key: word.key,
+        en: word.en,
+        spellTarget: word.en,
+        zh: word.zh,
+        emoji: word.emoji,
+        visualId: word.visualId,
+        tier: 'core',
+      },
+      isCorrect,
+      familiarityOverride,
+      word.unitId
+    );
+  };
+
   // Record Quiz / Game Attempt
   const handleFinishAttempt = async (
     unitId: string,
@@ -258,7 +300,7 @@ export const App: React.FC = () => {
       created_at: new Date().toISOString(),
     };
 
-    setRecentAttempts((prev) => [newAttempt, ...prev.slice(0, 19)]);
+    setRecentAttempts((prev) => [newAttempt, ...prev.slice(0, 499)]);
     setSyncing(true);
     await Promise.all([
       supabase.from('quiz_attempts').insert({
@@ -356,6 +398,15 @@ export const App: React.FC = () => {
         (view.kind === 'unit' || view.kind === 'practice') && u.id === view.unitId
     ) ?? UNITS_DATA[5];
 
+  const currentGeptUnit =
+    view.kind === 'gept' && !view.isAllUnitsBoost
+      ? getGeptUnitById(view.unitId)
+      : undefined;
+
+  const currentGeptStat = currentGeptUnit
+    ? computeGeptUnitCompletion(currentGeptUnit, wordProgressMap, recentAttempts)
+    : null;
+
   const currentUnitStat =
     view.kind === 'unit' || (view.kind === 'practice' && !view.isMistakeReview && !view.isGrandExam)
       ? computeUnitCompletion(currentUnit, wordProgressMap, completedItems, recentAttempts)
@@ -364,6 +415,10 @@ export const App: React.FC = () => {
   const activeScreenTitle = (() => {
     if (view.kind === 'unit') {
       return `${currentUnit.heroEmoji} ${currentUnit.badge}: ${currentUnit.titleEn}`;
+    }
+    if (view.kind === 'gept') {
+      if (view.isAllUnitsBoost) return '🔥 全民英檢初級・錯題強化營';
+      return `${currentGeptUnit?.heroEmoji ?? '🎓'} ${currentGeptUnit?.badge}: ${currentGeptUnit?.titleZh}`;
     }
     if (view.kind === 'practice') {
       if (view.isGrandExam) return '👑 全書大會考 (20題)';
@@ -450,20 +505,26 @@ export const App: React.FC = () => {
               <div className="font-extrabold text-slate-800 text-base sm:text-xl truncate">
                 {activeScreenTitle}
               </div>
-              <span
-                className={`hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${
-                  edition === '2026-12-12'
-                    ? 'bg-indigo-100 text-indigo-800 border border-indigo-300'
-                    : edition === '2026-11-28'
-                      ? 'bg-orange-100 text-orange-800 border border-orange-300'
-                      : 'bg-sky-100 text-sky-800 border border-sky-300'
-                }`}
-              >
-                📅 {edition.replace(/-/g, '/')}
-              </span>
-              {currentUnitStat && (
+              {view.kind === 'gept' ? (
+                <span className="hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 bg-indigo-100 text-indigo-800 border border-indigo-300">
+                  🎓 GEPT 初級
+                </span>
+              ) : (
+                <span
+                  className={`hidden md:inline-flex items-center px-3 py-1 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${
+                    edition === '2026-12-12'
+                      ? 'bg-indigo-100 text-indigo-800 border border-indigo-300'
+                      : edition === '2026-11-28'
+                        ? 'bg-orange-100 text-orange-800 border border-orange-300'
+                        : 'bg-sky-100 text-sky-800 border border-sky-300'
+                  }`}
+                >
+                  📅 {edition.replace(/-/g, '/')}
+                </span>
+              )}
+              {(currentUnitStat || currentGeptStat) && (
                 <span className="hidden lg:inline-flex items-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black whitespace-nowrap shrink-0">
-                  完成率 {currentUnitStat.completionPct}%
+                  完成率 {(currentGeptStat ?? currentUnitStat)!.completionPct}%
                 </span>
               )}
             </div>
@@ -580,6 +641,34 @@ export const App: React.FC = () => {
             }
             onOpenExtraTopic={(topic) => setView({ kind: 'extras', topic })}
             onOpenGame={(sub) => setView({ kind: 'games', sub })}
+            onOpenGeptUnit={(unitId, initialTab) =>
+              setView({ kind: 'gept', unitId, initialTab })
+            }
+            onOpenGeptBoostAll={() =>
+              setView({
+                kind: 'gept',
+                unitId: 'gept-boost',
+                initialTab: 'boost',
+                isAllUnitsBoost: true,
+              })
+            }
+          />
+        )}
+
+        {view.kind === 'gept' && (
+          <GeptTrainer
+            key={`${view.unitId}-${view.initialTab}-${view.isAllUnitsBoost ? 'all' : 'unit'}`}
+            unit={currentGeptUnit}
+            allGeptWords={getAllGeptWords()}
+            isAllUnitsBoost={view.isAllUnitsBoost}
+            initialTab={view.initialTab}
+            wordProgressMap={wordProgressMap}
+            onRecordGeptWord={handleRecordGeptWord}
+            onFinishAttempt={handleFinishAttempt}
+            onBack={() => {
+              setShelfTab('gept');
+              setView({ kind: 'home' });
+            }}
           />
         )}
 

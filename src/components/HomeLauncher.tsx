@@ -8,16 +8,19 @@ import {
   BookOpen,
   Zap,
   Award,
+  Flame,
 } from 'lucide-react';
 import { UNITS_DATA } from '../data/curriculum';
+import { GEPT_UNITS } from '../data/geptElementary';
 import { APP_EDITIONS, AppEditionId } from '../data/editions';
 import { getAdvancedQuestionsForUnit } from '../data/advancedQuestions';
 import { getMasterExamQuestionsForUnit } from '../data/examMasterQuestions';
-import { computeAllUnitsCompletion } from '../lib/mastery';
+import { computeAllUnitsCompletion, computeAllGeptCompletion } from '../lib/mastery';
 import { WordProgressRow, QuizAttemptRow } from '../lib/supabase';
 import { CompletionRing } from './CompletionRing';
+import type { GeptTrainerTab } from './GeptTrainer';
 
-export type ShelfTab = 'core' | 'starter' | 'culture' | 'games';
+export type ShelfTab = 'core' | 'starter' | 'culture' | 'games' | 'gept';
 
 interface HomeLauncherProps {
   edition: AppEditionId;
@@ -32,6 +35,8 @@ interface HomeLauncherProps {
   onStartGrandExam: () => void;
   onOpenExtraTopic: (topic: 'sos' | 'taiwan' | 'clocks') => void;
   onOpenGame: (sub: 'magic_e' | 'board_game' | 'word_hunt' | 'checklist' | 'dictionary') => void;
+  onOpenGeptUnit: (unitId: string, initialTab: GeptTrainerTab) => void;
+  onOpenGeptBoostAll: () => void;
 }
 
 export const HomeLauncher: React.FC<HomeLauncherProps> = ({
@@ -47,6 +52,8 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   onStartGrandExam,
   onOpenExtraTopic,
   onOpenGame,
+  onOpenGeptUnit,
+  onOpenGeptBoostAll,
 }) => {
   const isMasterEdition = edition === '2026-12-12';
   const isAdvancedEdition = edition === '2026-11-28';
@@ -58,11 +65,14 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
     recentAttempts
   );
 
+  const geptSummary = computeAllGeptCompletion(wordProgressMap, recentAttempts);
+
   const shelfTabs: { id: ShelfTab; emoji: string; label: string; sub: string }[] = [
     { id: 'core', emoji: '🌟', label: '核心單元', sub: 'Units 1–4 & Reviews' },
     { id: 'starter', emoji: '🐾', label: '課前準備', sub: 'Starter & Get Ready' },
     { id: 'culture', emoji: '🎃', label: '節慶與實境', sub: '萬聖節・氣溫・時鐘' },
     { id: 'games', emoji: '🪄', label: '魔法遊戲館', sub: '翻翻卡・桌遊・檢核' },
+    { id: 'gept', emoji: '🎓', label: '全民英檢初級', sub: '120 單詞・拼字強化' },
   ];
 
   const renderUnitCard = (u: (typeof UNITS_DATA)[0]) => {
@@ -274,7 +284,7 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
         </div>
 
         {/* ==================== SEGMENTED CATEGORY BAR ==================== */}
-        <div className="glass-bar p-1.5 rounded-[1.5rem] border border-[#EAE0CE] shadow-xs grid grid-cols-2 md:grid-cols-4 gap-1.5">
+        <div className="glass-bar p-1.5 rounded-[1.5rem] border border-[#EAE0CE] shadow-xs grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
           {shelfTabs.map((t) => {
             const active = shelfTab === t.id;
             return (
@@ -450,6 +460,162 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
                 </div>
               </button>
             ))}
+          </div>
+        )}
+
+        {shelfTab === 'gept' && (
+          <div className="space-y-4 animate-page-next">
+            {/* GEPT Elementary Overview + Global Error Boost Banner */}
+            <div className="tactile-card rounded-[1.85rem] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <CompletionRing percent={geptSummary.overallPct} size={62} strokeWidth={6.5} />
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-lg sm:text-xl font-black text-slate-900">
+                      🎓 全民英檢初級（GEPT）總完成率 {geptSummary.overallPct}%
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-black whitespace-nowrap">
+                      熟記 {geptSummary.masteredWords} / {geptSummary.totalWords} 字
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border text-xs font-black whitespace-nowrap ${
+                        geptSummary.totalWeakWords > 0
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}
+                    >
+                      待加強錯字：{geptSummary.totalWeakWords} 字
+                    </span>
+                  </div>
+                  <p className="text-xs sm:text-sm font-bold text-slate-500 mt-0.5">
+                    錯過的單詞會不斷重複出現，直到自主拼對並完全熟記！共 8 大主題單元。
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={onOpenGeptBoostAll}
+                className="tactile-btn tactile-coral px-5 py-3 rounded-2xl font-black text-sm sm:text-base whitespace-nowrap flex items-center gap-2 shadow-md cursor-pointer"
+              >
+                <Flame className="w-5 h-5 text-amber-200 shrink-0" />
+                <span>
+                  全單元錯題強化特訓 ({geptSummary.totalWeakWords} 字)
+                </span>
+              </button>
+            </div>
+
+            {/* 8 GEPT Units Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {GEPT_UNITS.map((gu) => {
+                const stat = geptSummary.byUnitId[gu.id];
+                const pct = stat?.completionPct ?? 0;
+                const tierChipClass =
+                  pct >= 90
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : pct >= 75
+                      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                      : stat && stat.weakCount > 0
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-amber-50/80 text-amber-800 border-amber-200';
+
+                return (
+                  <div
+                    key={gu.id}
+                    className="tactile-card rounded-[1.85rem] p-5 flex flex-col justify-between gap-3.5"
+                  >
+                    {/* Header: Emoji + Title + Completion Ring */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          className={`w-15 h-15 rounded-2xl bg-gradient-to-br ${gu.themeColor} text-white flex items-center justify-center text-3xl shadow-md shrink-0`}
+                        >
+                          {gu.heroEmoji}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-black text-indigo-600 uppercase tracking-wide whitespace-nowrap">
+                              {gu.badge}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#F7F2E7] text-slate-600 text-[11px] font-extrabold whitespace-nowrap">
+                              {gu.words.length} 單詞
+                            </span>
+                          </div>
+                          <h3 className="text-xl font-extrabold text-slate-900 leading-snug mt-0.5 truncate">
+                            {gu.titleEn}
+                          </h3>
+                          <p className="text-sm font-bold text-slate-500 line-clamp-1">
+                            {gu.titleZh}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-center gap-1 shrink-0">
+                        <CompletionRing percent={pct} size={58} strokeWidth={6} />
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[11px] font-black whitespace-nowrap ${tierChipClass}`}
+                        >
+                          {stat?.tierLabel ?? '未開始'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 3-Metric Breakdown */}
+                    <div className="grid grid-cols-3 gap-1.5 bg-[#FAF6ED] rounded-2xl p-2 border border-[#EFE7D7] text-center">
+                      <div className="py-1 px-1 rounded-xl bg-white/90">
+                        <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
+                          單字熟記
+                        </div>
+                        <div className="text-sm font-black text-slate-800 whitespace-nowrap">
+                          {stat?.vocabMastered ?? 0}/{stat?.vocabTotal ?? 15}
+                        </div>
+                      </div>
+                      <div className="py-1 px-1 rounded-xl bg-white/90">
+                        <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
+                          待加強字
+                        </div>
+                        <div
+                          className={`text-sm font-black whitespace-nowrap ${
+                            (stat?.weakCount ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-700'
+                          }`}
+                        >
+                          {stat?.weakCount ?? 0} 字
+                        </div>
+                      </div>
+                      <div className="py-1 px-1 rounded-xl bg-white/90">
+                        <div className="text-[11px] font-bold text-slate-500 whitespace-nowrap">
+                          拼字最高
+                        </div>
+                        <div className="text-sm font-black text-indigo-700 whitespace-nowrap">
+                          {stat && stat.spellingBestPct > 0 ? `${stat.spellingBestPct}%` : '尚無'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 3 Quick Action Buttons */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-0.5">
+                      <button
+                        onClick={() => onOpenGeptUnit(gu.id, 'learn')}
+                        className="tactile-btn py-2.5 px-2 rounded-2xl bg-[#F6F1E6] hover:bg-[#EFE7D6] border border-[#E4D8C1] border-b-[#D5C5A7] text-slate-800 font-extrabold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
+                      >
+                        📖 學習
+                      </button>
+                      <button
+                        onClick={() => onOpenGeptUnit(gu.id, 'quiz')}
+                        className="tactile-btn tactile-indigo py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
+                      >
+                        🎧 測驗
+                      </button>
+                      <button
+                        onClick={() => onOpenGeptUnit(gu.id, 'spelling')}
+                        className="tactile-btn tactile-mint py-2.5 px-2 rounded-2xl font-extrabold text-xs sm:text-sm whitespace-nowrap cursor-pointer"
+                      >
+                        ✍️ 拼字
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

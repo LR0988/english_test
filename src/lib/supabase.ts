@@ -85,7 +85,7 @@ export async function fetchAllUserProgress(userId: string) {
       .select('id, unit_id, mode, score, total_questions, stars_earned, xp_earned, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
-      .limit(25),
+      .limit(500),
   ]);
 
   let profile: LearnerProfile | null = profileRes.data as LearnerProfile | null;

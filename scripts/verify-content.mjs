@@ -38,6 +38,7 @@ function loadTsModule(relPath, cache = new Map()) {
 const curriculum = loadTsModule('src/data/curriculum.ts');
 const advanced = loadTsModule('src/data/advancedQuestions.ts');
 const masterExam = loadTsModule('src/data/examMasterQuestions.ts');
+const gept = loadTsModule('src/data/geptElementary.ts');
 
 const errors = [];
 let visualChecks = 0;
@@ -203,6 +204,50 @@ for (const unit of curriculum.UNITS_DATA) {
   }
 }
 
+// ==================== 3. GEPT Elementary 120-Word Audit ====================
+const ww2Keys = new Set();
+for (const u of curriculum.UNITS_DATA) {
+  for (const v of u.vocab) ww2Keys.add(v.key);
+}
+
+if (!Array.isArray(gept.GEPT_UNITS) || gept.GEPT_UNITS.length !== 8) {
+  errors.push(`[GEPT 單元數量錯誤] Expected 8 GEPT units, found ${gept.GEPT_UNITS?.length ?? 0}`);
+}
+
+const geptSeenKeys = new Set();
+const geptSeenWords = new Set();
+let geptTotalWords = 0;
+
+for (const gu of gept.GEPT_UNITS ?? []) {
+  if (!Array.isArray(gu.words) || gu.words.length !== 15) {
+    errors.push(`[GEPT 單元單字數量錯誤] Unit ${gu.id} has ${gu.words?.length ?? 0} words (expected 15).`);
+  }
+  for (const w of gu.words ?? []) {
+    geptTotalWords += 1;
+    if (ww2Keys.has(w.key) || geptSeenKeys.has(w.key)) {
+      errors.push(`[GEPT 重複 key] Duplicate key "${w.key}" in ${gu.id}`);
+    }
+    geptSeenKeys.add(w.key);
+
+    if (geptSeenWords.has(w.en.toLowerCase())) {
+      errors.push(`[GEPT 重複單詞] Duplicate word "${w.en}" in ${gu.id}`);
+    }
+    geptSeenWords.add(w.en.toLowerCase());
+
+    if (!/^[a-z]+$/.test(w.en)) {
+      errors.push(`[GEPT 拼字格式錯誤] Word "${w.en}" in ${gu.id} must be lowercase pure alphabetic (/^[a-z]+$/).`);
+    }
+    if (!w.pos || !w.syllables || !w.zh || !w.emoji || !w.exampleEn || !w.exampleZh || !w.tipZh) {
+      errors.push(`[GEPT 欄位缺漏] Word "${w.en}" in ${gu.id} is missing required fields.`);
+    }
+    const wordRe = new RegExp(`\\b${w.en}\\b`, 'i');
+    if (!wordRe.test(w.exampleEn)) {
+      errors.push(`[GEPT 例句缺字] Example for "${w.en}" in ${gu.id} does not contain exact word "${w.en}": "${w.exampleEn}"`);
+    }
+    auditVisual(`${gu.id}/${w.key}`, w.en, w.zh, w.emoji, w.visualId);
+  }
+}
+
 if (errors.length > 0) {
   console.error(`\n❌ 內容與圖文品質檢查失敗（共 ${errors.length} 項問題）：`);
   for (const e of errors) console.error('  -', e);
@@ -214,5 +259,6 @@ console.log(
     `   • 已稽核視覺項目：${visualChecks} 筆（0 筆圖文不符）\n` +
     `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題）\n` +
     `   • 2026/12/12 終極模擬考題庫：${masterExam.ALL_MASTER_EXAM_QUESTIONS.length} 題（10 單元 × 24 題，0 題重複）\n` +
+    `   • 全民英檢初級 (GEPT Elementary)：${gept.GEPT_UNITS.length} 單元 × 15 單詞 = ${geptTotalWords} 字（0 題重複，例句與發音完整）\n` +
     `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
 );

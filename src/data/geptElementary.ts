@@ -1,14 +1,19 @@
+import officialRaw from './geptOfficialWords.json';
+
 export interface GeptWordItem {
   key: string;
   unitId: string;
   en: string;
-  pos: 'n.' | 'v.' | 'adj.' | 'adv.';
+  pos: string;
   syllables: string;
   zh: string;
+  zhShort: string;
   emoji: string;
   visualId?: string;
-  exampleEn: string;
-  exampleZh: string;
+  note?: string;
+  academic?: string;
+  exampleEn?: string;
+  exampleZh?: string;
   tipZh: string;
 }
 
@@ -20,10 +25,29 @@ export interface GeptUnitData {
   heroEmoji: string;
   themeColor: string;
   summary: string;
+  letter?: string;
+  isOfficialAZ?: boolean;
   words: GeptWordItem[];
 }
 
-export const GEPT_UNITS: GeptUnitData[] = [
+interface RawOfficialEntry {
+  key: string;
+  en: string;
+  pos: string;
+  zh: string;
+  zhShort: string;
+  syllables: string;
+  emoji: string;
+  visualId?: string;
+  note?: string;
+  academic?: string;
+  tipZh: string;
+}
+
+type RawThematicWord = Omit<GeptWordItem, 'zhShort'> & { zhShort?: string };
+type RawThematicUnit = Omit<GeptUnitData, 'words'> & { words: RawThematicWord[] };
+
+const RAW_THEMATIC_UNITS: RawThematicUnit[] = [
   // ======================== GEPT Unit 1: Daily Life & Actions ========================
   {
     id: 'gept-u1',
@@ -1569,10 +1593,120 @@ export const GEPT_UNITS: GeptUnitData[] = [
   },
 ];
 
+function deriveZhShort(fullZh: string): string {
+  const clean = fullZh
+    .split(/[；、，]/)
+    .map((s) => s.replace(/\([^)]*\)/g, '').replace(/（[^）]*）/g, '').trim())
+    .filter(Boolean);
+  if (!clean.length) return fullZh.slice(0, 16);
+  let out = clean[0];
+  if (clean.length >= 2 && out.length + 1 + clean[1].length <= 16) {
+    out = `${out}、${clean[1]}`;
+  }
+  return out.length > 18 ? out.slice(0, 18) : out;
+}
+
+// 1. 8 Curated Thematic Starter Units (120 words with handcrafted example sentences)
+export const GEPT_THEMATIC_UNITS: GeptUnitData[] = RAW_THEMATIC_UNITS.map((u) => ({
+  ...u,
+  words: u.words.map((w) => ({
+    ...w,
+    zhShort: w.zhShort ?? deriveZhShort(w.zh),
+  })),
+}));
+
+const CURATED_BY_LOWER = new Map<string, GeptWordItem>();
+for (const u of GEPT_THEMATIC_UNITS) {
+  for (const w of u.words) {
+    CURATED_BY_LOWER.set(w.en.toLowerCase(), w);
+  }
+}
+
+// 2. Full 100% Official LTTC GEPT Elementary Wordlist (2,216 unique official words / 2,397 entries)
+const LETTER_PALETTE = [
+  'from-[#FF6B4A] to-orange-500',
+  'from-[#4F46E5] to-violet-600',
+  'from-emerald-500 to-teal-600',
+  'from-sky-500 to-cyan-600',
+  'from-rose-500 to-pink-600',
+  'from-amber-500 to-orange-600',
+];
+
+const AZ_CHUNK_SIZE = 20;
+
+const officialByLetter = new Map<string, RawOfficialEntry[]>();
+for (const raw of officialRaw as RawOfficialEntry[]) {
+  const first = raw.en.replace(/[^a-zA-Z]/g, '')[0]?.toUpperCase() || 'A';
+  const arr = officialByLetter.get(first) ?? [];
+  arr.push(raw);
+  officialByLetter.set(first, arr);
+}
+
+export const GEPT_LETTERS: string[] = Array.from(officialByLetter.keys()).sort();
+
+const azUnits: GeptUnitData[] = [];
+const officialWords: GeptWordItem[] = [];
+
+GEPT_LETTERS.forEach((letter, lIdx) => {
+  const list = officialByLetter.get(letter) ?? [];
+  const gradient = LETTER_PALETTE[lIdx % LETTER_PALETTE.length];
+  const chunkCount = Math.ceil(list.length / AZ_CHUNK_SIZE);
+
+  for (let c = 0; c < chunkCount; c++) {
+    const slice = list.slice(c * AZ_CHUNK_SIZE, (c + 1) * AZ_CHUNK_SIZE);
+    const unitId = `gept-${letter.toLowerCase()}-${c + 1}`;
+    const firstWord = slice[0]?.en ?? '';
+    const lastWord = slice[slice.length - 1]?.en ?? '';
+
+    const unitWords: GeptWordItem[] = slice.map((raw) => {
+      const curated = CURATED_BY_LOWER.get(raw.en.toLowerCase());
+      const merged: GeptWordItem = {
+        key: raw.key, // Preserves existing gept_u* keys for Liam's Supabase rows!
+        unitId,
+        en: raw.en,
+        pos: raw.pos,
+        zh: raw.zh,
+        zhShort: raw.zhShort,
+        syllables: curated?.syllables ?? raw.syllables,
+        emoji: curated?.emoji ?? raw.emoji,
+        visualId: raw.visualId ?? curated?.visualId,
+        note: raw.note,
+        academic: raw.academic,
+        exampleEn: curated?.exampleEn,
+        exampleZh: curated?.exampleZh,
+        tipZh: curated?.tipZh ?? raw.tipZh,
+      };
+      officialWords.push(merged);
+      return merged;
+    });
+
+    azUnits.push({
+      id: unitId,
+      badge: `GEPT ${letter}-${c + 1}`,
+      titleEn: `${letter} · Part ${c + 1}`,
+      titleZh: `${firstWord} ～ ${lastWord}`,
+      heroEmoji: letter,
+      themeColor: gradient,
+      summary: `LTTC 官方全民英檢初級字表 ${letter} 開頭第 ${c + 1} 組（共 ${unitWords.length} 個單詞）。`,
+      letter,
+      isOfficialAZ: true,
+      words: unitWords,
+    });
+  }
+});
+
+export const GEPT_AZ_UNITS: GeptUnitData[] = azUnits;
+export const GEPT_OFFICIAL_WORDS: GeptWordItem[] = officialWords;
+export const GEPT_UNITS: GeptUnitData[] = [...GEPT_THEMATIC_UNITS, ...GEPT_AZ_UNITS];
+
 export function getAllGeptWords(): GeptWordItem[] {
-  return GEPT_UNITS.flatMap((u) => u.words);
+  return GEPT_OFFICIAL_WORDS;
 }
 
 export function getGeptUnitById(unitId: string): GeptUnitData | undefined {
   return GEPT_UNITS.find((u) => u.id === unitId);
+}
+
+export function getGeptUnitsByLetter(letter: string): GeptUnitData[] {
+  return GEPT_AZ_UNITS.filter((u) => u.letter === letter.toUpperCase());
 }

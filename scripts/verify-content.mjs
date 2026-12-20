@@ -23,6 +23,10 @@ function loadTsModule(relPath, cache = new Map()) {
   const localRequire = (specifier) => {
     if (specifier.startsWith('.')) {
       const baseDir = path.dirname(absPath);
+      if (specifier.endsWith('.json')) {
+        const parsed = JSON.parse(fs.readFileSync(path.resolve(baseDir, specifier), 'utf8'));
+        return { __esModule: true, default: parsed };
+      }
       const target = path.resolve(baseDir, specifier.endsWith('.ts') ? specifier : `${specifier}.ts`);
       return loadTsModule(path.relative(ROOT, target), cache);
     }
@@ -204,48 +208,80 @@ for (const unit of curriculum.UNITS_DATA) {
   }
 }
 
-// ==================== 3. GEPT Elementary 120-Word Audit ====================
+// ==================== 3. GEPT Elementary 100% Official (2,216 Words) + 8 Thematic Units Audit ====================
 const ww2Keys = new Set();
 for (const u of curriculum.UNITS_DATA) {
   for (const v of u.vocab) ww2Keys.add(v.key);
 }
 
-if (!Array.isArray(gept.GEPT_UNITS) || gept.GEPT_UNITS.length !== 8) {
-  errors.push(`[GEPT 單元數量錯誤] Expected 8 GEPT units, found ${gept.GEPT_UNITS?.length ?? 0}`);
+const thematicUnits = gept.GEPT_THEMATIC_UNITS ?? [];
+const azUnits = gept.GEPT_AZ_UNITS ?? [];
+const officialWords = gept.GEPT_OFFICIAL_WORDS ?? [];
+
+if (!Array.isArray(thematicUnits) || thematicUnits.length !== 8) {
+  errors.push(`[GEPT 主題單元數量錯誤] Expected 8 thematic GEPT units, found ${thematicUnits.length}`);
 }
 
-const geptSeenKeys = new Set();
-const geptSeenWords = new Set();
-let geptTotalWords = 0;
+if (!Array.isArray(officialWords) || officialWords.length < 2216) {
+  errors.push(`[GEPT 官方字數不足] Expected >= 2216 official words, found ${officialWords.length}`);
+}
 
-for (const gu of gept.GEPT_UNITS ?? []) {
+const thematicSeenKeys = new Set();
+const thematicSeenWords = new Set();
+let thematicTotalWords = 0;
+
+for (const gu of thematicUnits) {
   if (!Array.isArray(gu.words) || gu.words.length !== 15) {
-    errors.push(`[GEPT 單元單字數量錯誤] Unit ${gu.id} has ${gu.words?.length ?? 0} words (expected 15).`);
+    errors.push(`[GEPT 主題單元單字數量錯誤] Unit ${gu.id} has ${gu.words?.length ?? 0} words (expected 15).`);
   }
   for (const w of gu.words ?? []) {
-    geptTotalWords += 1;
-    if (ww2Keys.has(w.key) || geptSeenKeys.has(w.key)) {
-      errors.push(`[GEPT 重複 key] Duplicate key "${w.key}" in ${gu.id}`);
+    thematicTotalWords += 1;
+    if (ww2Keys.has(w.key) || thematicSeenKeys.has(w.key)) {
+      errors.push(`[GEPT 主題重複 key] Duplicate key "${w.key}" in ${gu.id}`);
     }
-    geptSeenKeys.add(w.key);
+    thematicSeenKeys.add(w.key);
 
-    if (geptSeenWords.has(w.en.toLowerCase())) {
-      errors.push(`[GEPT 重複單詞] Duplicate word "${w.en}" in ${gu.id}`);
+    if (thematicSeenWords.has(w.en.toLowerCase())) {
+      errors.push(`[GEPT 主題重複單詞] Duplicate word "${w.en}" in ${gu.id}`);
     }
-    geptSeenWords.add(w.en.toLowerCase());
+    thematicSeenWords.add(w.en.toLowerCase());
 
     if (!/^[a-z]+$/.test(w.en)) {
-      errors.push(`[GEPT 拼字格式錯誤] Word "${w.en}" in ${gu.id} must be lowercase pure alphabetic (/^[a-z]+$/).`);
+      errors.push(`[GEPT 主題拼字格式錯誤] Word "${w.en}" in ${gu.id} must be lowercase pure alphabetic.`);
     }
-    if (!w.pos || !w.syllables || !w.zh || !w.emoji || !w.exampleEn || !w.exampleZh || !w.tipZh) {
-      errors.push(`[GEPT 欄位缺漏] Word "${w.en}" in ${gu.id} is missing required fields.`);
+    if (!w.pos || !w.syllables || !w.zh || !w.zhShort || !w.emoji || !w.exampleEn || !w.exampleZh || !w.tipZh) {
+      errors.push(`[GEPT 主題欄位缺漏] Word "${w.en}" in ${gu.id} is missing required fields.`);
     }
     const wordRe = new RegExp(`\\b${w.en}\\b`, 'i');
-    if (!wordRe.test(w.exampleEn)) {
+    if (w.exampleEn && !wordRe.test(w.exampleEn)) {
       errors.push(`[GEPT 例句缺字] Example for "${w.en}" in ${gu.id} does not contain exact word "${w.en}": "${w.exampleEn}"`);
     }
     auditVisual(`${gu.id}/${w.key}`, w.en, w.zh, w.emoji, w.visualId);
   }
+}
+
+const officialSeenKeys = new Set();
+const officialSeenWords = new Set();
+
+for (const w of officialWords) {
+  if (ww2Keys.has(w.key) || officialSeenKeys.has(w.key)) {
+    errors.push(`[GEPT 官方重複 key] Duplicate or WW2-colliding key "${w.key}" (${w.en})`);
+  }
+  officialSeenKeys.add(w.key);
+
+  const lower = String(w.en ?? '').toLowerCase();
+  if (officialSeenWords.has(lower)) {
+    errors.push(`[GEPT 官方重複單詞] Duplicate headword "${w.en}"`);
+  }
+  officialSeenWords.add(lower);
+
+  if (!/[a-zA-Z]/.test(w.en ?? '')) {
+    errors.push(`[GEPT 官方拼字格式錯誤] Invalid headword "${w.en}"`);
+  }
+  if (!w.pos || !w.syllables || !w.zh || !w.zhShort || !w.emoji || !w.tipZh || !w.unitId) {
+    errors.push(`[GEPT 官方欄位缺漏] Word "${w.en}" (${w.key}) is missing required fields.`);
+  }
+  auditVisual(`official/${w.unitId}/${w.key}`, w.en, w.zh, w.emoji, w.visualId);
 }
 
 if (errors.length > 0) {
@@ -259,6 +295,6 @@ console.log(
     `   • 已稽核視覺項目：${visualChecks} 筆（0 筆圖文不符）\n` +
     `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題）\n` +
     `   • 2026/12/12 終極模擬考題庫：${masterExam.ALL_MASTER_EXAM_QUESTIONS.length} 題（10 單元 × 24 題，0 題重複）\n` +
-    `   • 全民英檢初級 (GEPT Elementary)：${gept.GEPT_UNITS.length} 單元 × 15 單詞 = ${geptTotalWords} 字（0 題重複，例句與發音完整）\n` +
+    `   • 全民英檢初級 (GEPT Elementary 100% 官方字表)：${officialWords.length} 字 / ${azUnits.length} 個 A–Z 單元 + ${thematicUnits.length} 個主題入門單元 (${thematicTotalWords} 字)\n` +
     `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
 );

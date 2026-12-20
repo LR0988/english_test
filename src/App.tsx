@@ -35,6 +35,7 @@ import {
 } from './data/examMasterQuestions';
 import {
   GEPT_UNITS,
+  GEPT_OFFICIAL_WORDS,
   GeptWordItem,
   getAllGeptWords,
   getGeptUnitById,
@@ -229,6 +230,7 @@ export const App: React.FC = () => {
     const unitOwner =
       unitIdOverride ??
       UNITS_DATA.find((u) => u.vocab.some((v) => v.key === word.key))?.id ??
+      GEPT_OFFICIAL_WORDS.find((w) => w.key === word.key)?.unitId ??
       GEPT_UNITS.find((u) => u.words.some((w) => w.key === word.key))?.id ??
       'unit-1';
 
@@ -418,7 +420,7 @@ export const App: React.FC = () => {
     }
     if (view.kind === 'gept') {
       if (view.isAllUnitsBoost) return '🔥 全民英檢初級・錯題強化營';
-      return `${currentGeptUnit?.heroEmoji ?? '🎓'} ${currentGeptUnit?.badge}: ${currentGeptUnit?.titleZh}`;
+      return `${currentGeptUnit?.heroEmoji ?? '🎓'} ${currentGeptUnit?.badge}：${currentGeptUnit?.titleZh}`;
     }
     if (view.kind === 'practice') {
       if (view.isGrandExam) return '👑 全書大會考 (20題)';

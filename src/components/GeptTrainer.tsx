@@ -87,8 +87,13 @@ function getGradeBadge(score100: number): { grade: string; label: string; cls: s
   };
 }
 
+function normalizeAlpha(s: string): string {
+  return s.toLowerCase().replace(/[^a-z]/g, '');
+}
+
 function maskExampleWord(exampleEn: string, wordEn: string): string {
-  const regex = new RegExp(`\\b${wordEn}\\b`, 'i');
+  const escaped = wordEn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(`\\b${escaped}\\b`, 'i');
   return exampleEn.replace(regex, '_____');
 }
 
@@ -101,7 +106,7 @@ const QWERTY_ROWS = [
 interface QuizQueueEntry {
   uid: string;
   word: GeptWordItem;
-  kind: 'meaning' | 'cloze';
+  kind: 'meaning' | 'spell_pick' | 'cloze';
   options: GeptWordItem[];
   isRetry: boolean;
   retryNumber: number;
@@ -164,11 +169,31 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
   const makeDistractorOptions = useCallback(
     (target: GeptWordItem) => {
+      const targetFirst = target.en.replace(/[^a-zA-Z]/g, '')[0]?.toLowerCase();
+      const targetPos = target.pos.split('/')[0];
       const sameUnitOthers = shuffle(unitWords.filter((w) => w.key !== target.key));
-      const otherPool = shuffle(
+      const sameLetterPosPool = shuffle(
+        allGeptWords.filter(
+          (w) =>
+            w.key !== target.key &&
+            w.unitId !== target.unitId &&
+            w.en.replace(/[^a-zA-Z]/g, '')[0]?.toLowerCase() === targetFirst &&
+            w.pos.split('/')[0] === targetPos
+        )
+      );
+      const fallbackPool = shuffle(
         allGeptWords.filter((w) => w.key !== target.key && w.unitId !== target.unitId)
       );
-      const picked = [...sameUnitOthers.slice(0, 2), ...otherPool].slice(0, 3);
+
+      const used = new Set<string>([target.key]);
+      const picked: GeptWordItem[] = [];
+      for (const candidate of [...sameUnitOthers.slice(0, 2), ...sameLetterPosPool, ...fallbackPool]) {
+        if (picked.length >= 3) break;
+        if (!used.has(candidate.key)) {
+          used.add(candidate.key);
+          picked.push(candidate);
+        }
+      }
       return shuffle([target, ...picked]);
     },
     [unitWords, allGeptWords]
@@ -182,7 +207,12 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     const entries: QuizQueueEntry[] = ordered.map((w, i) => ({
       uid: `q_${quizRoundSeed}_${i}_${w.key}`,
       word: w,
-      kind: i % 2 === 0 ? 'meaning' : 'cloze',
+      kind:
+        i % 2 === 0
+          ? 'meaning'
+          : w.exampleEn
+            ? 'cloze'
+            : 'spell_pick',
       options: makeDistractorOptions(w),
       isRetry: false,
       retryNumber: 0,
@@ -207,9 +237,9 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
   useEffect(() => {
     if (tab === 'quiz' && !quizDone && currentQuizEntry) {
       const text =
-        currentQuizEntry.kind === 'meaning'
-          ? currentQuizEntry.word.en
-          : currentQuizEntry.word.exampleEn;
+        currentQuizEntry.kind === 'cloze' && currentQuizEntry.word.exampleEn
+          ? currentQuizEntry.word.exampleEn
+          : currentQuizEntry.word.en;
       speakEnglish(text);
     }
   }, [tab, quizDone, qIdx, currentQuizEntry]);
@@ -279,7 +309,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
   const spellHelperTiles = useMemo(() => {
     if (!currentSpellEntry) return [];
-    const chars = currentSpellEntry.word.en.split('');
+    const chars = normalizeAlpha(currentSpellEntry.word.en).split('');
     const pool = 'aeiourstlnmpcdbgfhwy'.split('');
     const distractors = shuffle(pool).slice(0, 4);
     return shuffle([...chars, ...distractors]);
@@ -352,10 +382,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
   const submitSpelling = useCallback(() => {
     if (!currentSpellEntry || spellStatus !== 'idle') return;
-    const candidate = activeSpellValue.trim().toLowerCase();
+    const candidate = normalizeAlpha(activeSpellValue);
     if (!candidate) return;
     const target = currentSpellEntry.word;
-    const isOk = candidate === target.en.toLowerCase();
+    const isOk = candidate === normalizeAlpha(target.en);
 
     if (isOk) {
       setSpellStatus('correct');
@@ -440,10 +470,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
   const submitBoostSpell = useCallback(() => {
     if (!currentBoostEntry || boostSpellStatus !== 'idle') return;
-    const candidate = boostSpellInput.trim().toLowerCase();
+    const candidate = normalizeAlpha(boostSpellInput);
     if (!candidate) return;
     const target = currentBoostEntry.word;
-    const isOk = candidate === target.en.toLowerCase();
+    const isOk = candidate === normalizeAlpha(target.en);
 
     if (isOk) {
       setBoostSpellStatus('correct');
@@ -527,9 +557,12 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       if (tab === 'spelling') {
+        const maxLen = currentSpellEntry
+          ? Math.max(18, normalizeAlpha(currentSpellEntry.word.en).length + 2)
+          : 22;
         if (/^[a-zA-Z]$/.test(e.key) && spellStatus === 'idle') {
           e.preventDefault();
-          setSpellInput((prev) => (prev + e.key.toLowerCase()).slice(0, 18));
+          setSpellInput((prev) => (prev + e.key.toLowerCase()).slice(0, maxLen));
         } else if (e.key === 'Backspace' && spellStatus === 'idle') {
           e.preventDefault();
           setSpellInput((prev) => prev.slice(0, -1));
@@ -539,9 +572,12 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
           else advanceSpelling();
         }
       } else if (tab === 'boost' && boostStage === 'spell') {
+        const maxLen = currentBoostEntry
+          ? Math.max(18, normalizeAlpha(currentBoostEntry.word.en).length + 2)
+          : 22;
         if (/^[a-zA-Z]$/.test(e.key) && boostSpellStatus === 'idle') {
           e.preventDefault();
-          setBoostSpellInput((prev) => (prev + e.key.toLowerCase()).slice(0, 18));
+          setBoostSpellInput((prev) => (prev + e.key.toLowerCase()).slice(0, maxLen));
         } else if (e.key === 'Backspace' && boostSpellStatus === 'idle') {
           e.preventDefault();
           setBoostSpellInput((prev) => prev.slice(0, -1));
@@ -560,6 +596,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     spellDone,
     spellInputMode,
     spellStatus,
+    currentSpellEntry,
     submitSpelling,
     advanceSpelling,
     boostDone,
@@ -603,7 +640,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
           copy.splice(insertAt, 0, {
             uid: `q_retry_${Date.now()}_${target.key}_${nextTry}`,
             word: target,
-            kind: 'cloze',
+            kind: target.exampleEn ? 'cloze' : currentQuizEntry.kind === 'meaning' ? 'spell_pick' : 'meaning',
             options: makeDistractorOptions(target),
             isRetry: true,
             retryNumber: nextTry,
@@ -747,7 +784,8 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     currentText: string,
     setText: React.Dispatch<React.SetStateAction<string>>,
     disabled: boolean,
-    onSubmit: () => void
+    onSubmit: () => void,
+    maxLen = 22
   ) => (
     <div className="bg-[#FAF6ED] rounded-3xl p-3 sm:p-4 border border-[#EAE0CE] space-y-2">
       {QWERTY_ROWS.map((row, rIdx) => (
@@ -757,7 +795,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               key={letter}
               type="button"
               disabled={disabled}
-              onClick={() => setText((prev) => (prev + letter).slice(0, 18))}
+              onClick={() => setText((prev) => (prev + letter).slice(0, maxLen))}
               className="tactile-btn flex-1 max-w-13 h-12 sm:h-14 rounded-xl bg-white hover:bg-amber-50 disabled:opacity-45 border border-[#DFD3BD] border-b-[#CBBBA0] font-black text-xl sm:text-2xl text-slate-900 uppercase cursor-pointer"
             >
               {letter}
@@ -796,18 +834,35 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     </div>
   );
 
-  // Helper to render Letter-by-Letter Spelling Diff Box
+  // Helper to render Letter-by-Letter Spelling Diff Box (supports multi-word, hyphen, apostrophe, period!)
   const renderLetterSlots = (
     targetWord: string,
     typedValue: string,
     status: 'idle' | 'correct' | 'wrong',
-    onRemoveTileAt?: (idx: number) => void
+    onRemoveTileAt?: (alphaIdx: number) => void
   ) => {
-    const chars = targetWord.split('');
+    const cleanTyped = normalizeAlpha(typedValue);
+    let alphaCursor = 0;
+
     return (
-      <div className="flex flex-wrap items-center justify-center gap-2 py-2">
-        {chars.map((expectedCh, idx) => {
-          const typedCh = typedValue[idx] ?? '';
+      <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 py-2">
+        {targetWord.split('').map((expectedCh, rawIdx) => {
+          if (!/[a-zA-Z]/.test(expectedCh)) {
+            if (expectedCh === ' ') {
+              return <span key={rawIdx} className="w-4 sm:w-6 shrink-0" aria-hidden="true" />;
+            }
+            return (
+              <span
+                key={rawIdx}
+                className="px-1.5 h-12 sm:h-14 flex items-center justify-center font-black text-2xl sm:text-3xl text-slate-500 select-none"
+              >
+                {expectedCh}
+              </span>
+            );
+          }
+
+          const myAlphaIdx = alphaCursor++;
+          const typedCh = cleanTyped[myAlphaIdx] ?? '';
           let slotStyle =
             'bg-white border-2 border-dashed border-[#D6C7B0] text-slate-400';
           if (status === 'idle' && typedCh) {
@@ -822,13 +877,18 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               : 'bg-rose-100 border-2 border-rose-400 text-rose-800';
           }
 
+          const compactSlot =
+            normalizeAlpha(targetWord).length >= 12
+              ? 'w-8 h-10 sm:w-10 sm:h-12 text-lg sm:text-2xl rounded-xl'
+              : 'w-10 h-12 sm:w-12 sm:h-14 text-2xl sm:text-3xl rounded-2xl';
+
           return (
             <button
-              key={idx}
+              key={rawIdx}
               type="button"
               disabled={status !== 'idle' || !onRemoveTileAt || !typedCh}
-              onClick={() => onRemoveTileAt && onRemoveTileAt(idx)}
-              className={`w-11 h-13 sm:w-13 sm:h-15 rounded-2xl font-black text-2xl sm:text-3xl uppercase flex items-center justify-center transition ${slotStyle}`}
+              onClick={() => onRemoveTileAt && onRemoveTileAt(myAlphaIdx)}
+              className={`${compactSlot} font-black uppercase flex items-center justify-center transition ${slotStyle}`}
             >
               {typedCh || '_'}
             </button>
@@ -957,6 +1017,11 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                     <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#E6D8C3] text-indigo-700 text-xs sm:text-sm font-extrabold whitespace-nowrap">
                       音節：{currentLearnWord.syllables}
                     </span>
+                    {currentLearnWord.academic && (
+                      <span className="px-2.5 py-0.5 rounded-full bg-violet-100 border border-violet-200 text-violet-800 text-xs font-black whitespace-nowrap">
+                        🎓 學術字彙 {currentLearnWord.academic}
+                      </span>
+                    )}
                     <div className="inline-flex items-center gap-0.5">
                       {[1, 2, 3].map((lvl) => (
                         <Star
@@ -970,16 +1035,21 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                       ))}
                     </div>
                   </div>
-                  <div className="text-4xl sm:text-5xl font-black text-slate-900 whitespace-nowrap tracking-wide">
+                  <div className="text-3xl sm:text-5xl font-black text-slate-900 whitespace-nowrap tracking-wide">
                     {currentLearnWord.en}
                   </div>
-                  <div className="text-2xl font-extrabold text-[#AE3115]">
+                  <div className="text-xl sm:text-2xl font-extrabold text-[#AE3115] leading-snug">
                     {currentLearnWord.zh}
                   </div>
+                  {currentLearnWord.note && (
+                    <div className="inline-flex items-center px-2.5 py-0.5 rounded-xl bg-amber-100/80 border border-amber-200 text-xs sm:text-sm font-bold text-amber-900">
+                      註解：{currentLearnWord.note}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* 3 Audio Controls */}
+              {/* 2–3 Audio Controls */}
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => speakEnglish(currentLearnWord.en, 0.9)}
@@ -995,28 +1065,32 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                   <Turtle className="w-5 h-5" />
                   慢速拼讀
                 </button>
-                <button
-                  onClick={() => speakEnglish(currentLearnWord.exampleEn, 0.88)}
-                  className="tactile-btn tactile-coral px-4 py-2.5 rounded-2xl font-extrabold text-sm sm:text-base whitespace-nowrap flex items-center gap-1.5 cursor-pointer"
-                >
-                  <MessageSquare className="w-5 h-5" />
-                  朗讀例句
-                </button>
+                {currentLearnWord.exampleEn && (
+                  <button
+                    onClick={() => speakEnglish(currentLearnWord.exampleEn!, 0.88)}
+                    className="tactile-btn tactile-coral px-4 py-2.5 rounded-2xl font-extrabold text-sm sm:text-base whitespace-nowrap flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <MessageSquare className="w-5 h-5" />
+                    朗讀例句
+                  </button>
+                )}
               </div>
             </div>
 
-            {/* Example Sentence + Memory Tip */}
-            <div
-              onClick={() => speakEnglish(currentLearnWord.exampleEn, 0.88)}
-              className="bg-white/95 rounded-2xl p-4 border border-[#EAE0CE] cursor-pointer hover:border-indigo-300 transition space-y-1"
-            >
-              <div className="text-lg sm:text-xl font-extrabold text-slate-900">
-                💬 {currentLearnWord.exampleEn}
+            {/* Example Sentence (when available) + Memory Tip */}
+            {currentLearnWord.exampleEn && (
+              <div
+                onClick={() => speakEnglish(currentLearnWord.exampleEn!, 0.88)}
+                className="bg-white/95 rounded-2xl p-4 border border-[#EAE0CE] cursor-pointer hover:border-indigo-300 transition space-y-1"
+              >
+                <div className="text-lg sm:text-xl font-extrabold text-slate-900">
+                  💬 {currentLearnWord.exampleEn}
+                </div>
+                <div className="text-base font-bold text-slate-600">
+                  {currentLearnWord.exampleZh}
+                </div>
               </div>
-              <div className="text-base font-bold text-slate-600">
-                {currentLearnWord.exampleZh}
-              </div>
-            </div>
+            )}
 
             <div className="bg-amber-50/90 rounded-2xl px-4 py-2.5 border border-amber-200 text-sm sm:text-base font-extrabold text-amber-950 flex items-start gap-2">
               <Lightbulb className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
@@ -1158,7 +1232,11 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                     第 {qIdx + 1} / {quizQueue.length} 題
                   </span>
                   <span className="px-3.5 py-1 rounded-full bg-sky-100 text-sky-900 text-sm font-extrabold whitespace-nowrap">
-                    {currentQuizEntry.kind === 'meaning' ? '🎧 聽音辨義' : '💬 聽例句克漏字'}
+                    {currentQuizEntry.kind === 'meaning'
+                      ? '🎧 聽音辨義'
+                      : currentQuizEntry.kind === 'cloze'
+                        ? '💬 聽例句克漏字'
+                        : '🔤 聽音辨拼字'}
                   </span>
                   {currentQuizEntry.isRetry && (
                     <span className="px-3.5 py-1 rounded-full bg-rose-500 text-white text-sm font-black whitespace-nowrap">
@@ -1193,16 +1271,18 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                         <Turtle className="w-5 h-5" />
                         慢速
                       </button>
-                      <button
-                        onClick={() => speakEnglish(currentQuizEntry.word.exampleEn, 0.86)}
-                        className="tactile-btn tactile-coral inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-extrabold text-base cursor-pointer"
-                      >
-                        <MessageSquare className="w-5 h-5" />
-                        聽例句
-                      </button>
+                      {currentQuizEntry.word.exampleEn && (
+                        <button
+                          onClick={() => speakEnglish(currentQuizEntry.word.exampleEn!, 0.86)}
+                          className="tactile-btn tactile-coral inline-flex items-center gap-2 px-5 py-3 rounded-2xl font-extrabold text-base cursor-pointer"
+                        >
+                          <MessageSquare className="w-5 h-5" />
+                          聽例句
+                        </button>
+                      )}
                     </div>
                   </>
-                ) : (
+                ) : currentQuizEntry.kind === 'cloze' && currentQuizEntry.word.exampleEn ? (
                   <>
                     <div className="text-base font-extrabold text-indigo-800">
                       💬 聽例句與看提示，選出空格裡正確的英文單詞！
@@ -1215,7 +1295,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                     </div>
                     <div className="flex flex-wrap justify-center gap-2.5 pt-1">
                       <button
-                        onClick={() => speakEnglish(currentQuizEntry.word.exampleEn, 0.88)}
+                        onClick={() => speakEnglish(currentQuizEntry.word.exampleEn!, 0.88)}
                         className="tactile-btn tactile-indigo inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl font-extrabold text-base cursor-pointer"
                       >
                         <Volume2 className="w-5 h-5" />
@@ -1227,6 +1307,34 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                       >
                         <Turtle className="w-5 h-5" />
                         慢速單字提示
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-base font-extrabold text-indigo-800">
+                      🔤 聽發音與看中文意思，選出正確的英文單詞拼法！
+                    </div>
+                    <div className="text-2xl sm:text-3xl font-black text-slate-900 leading-snug">
+                      {currentQuizEntry.word.zhShort}
+                      <span className="ml-2 px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-xs font-black align-middle">
+                        {currentQuizEntry.word.pos}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-2.5 pt-1">
+                      <button
+                        onClick={() => speakEnglish(currentQuizEntry.word.en, 0.9)}
+                        className="tactile-btn tactile-indigo inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl font-extrabold text-base cursor-pointer"
+                      >
+                        <Volume2 className="w-5 h-5" />
+                        播放單字發音
+                      </button>
+                      <button
+                        onClick={() => speakEnglish(currentQuizEntry.word.en, 0.54)}
+                        className="tactile-btn tactile-mint inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl font-extrabold text-base cursor-pointer"
+                      >
+                        <Turtle className="w-5 h-5" />
+                        慢速
                       </button>
                     </div>
                   </>
@@ -1260,11 +1368,11 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                       <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
                       <div className="min-w-0">
                         <div className="text-xl sm:text-2xl font-black whitespace-nowrap truncate">
-                          {currentQuizEntry.kind === 'meaning' ? opt.zh : opt.en}
+                          {currentQuizEntry.kind === 'meaning' ? opt.zhShort : opt.en}
                         </div>
                         {selectedQuizKey && (
                           <div className="text-sm font-bold text-slate-600 truncate">
-                            {opt.en} — {opt.zh}
+                            {opt.en} — {opt.zhShort}
                           </div>
                         )}
                       </div>
@@ -1439,11 +1547,11 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                         {currentSpellEntry.word.pos}
                       </span>
                       <span className="text-xs font-bold text-slate-500">
-                        共 {currentSpellEntry.word.en.length} 個字母
+                        共 {normalizeAlpha(currentSpellEntry.word.en).length} 個字母
                       </span>
                     </div>
                     <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-0.5">
-                      {currentSpellEntry.word.zh}
+                      {currentSpellEntry.word.zhShort}
                     </div>
                     {spellShowSyllableHint && (
                       <div className="text-sm font-extrabold text-indigo-700 mt-0.5">
@@ -1469,13 +1577,15 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                     <Turtle className="w-5 h-5" />
                     慢速拼讀
                   </button>
-                  <button
-                    onClick={() => speakEnglish(currentSpellEntry.word.exampleEn, 0.85)}
-                    className="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white border border-[#E5DAC6] border-b-[#D5C5A8] text-slate-800 font-extrabold text-sm whitespace-nowrap cursor-pointer"
-                  >
-                    <MessageSquare className="w-4 h-4 text-[#FF6B4A]" />
-                    例句
-                  </button>
+                  {currentSpellEntry.word.exampleEn && (
+                    <button
+                      onClick={() => speakEnglish(currentSpellEntry.word.exampleEn!, 0.85)}
+                      className="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-white border border-[#E5DAC6] border-b-[#D5C5A8] text-slate-800 font-extrabold text-sm whitespace-nowrap cursor-pointer"
+                    >
+                      <MessageSquare className="w-4 h-4 text-[#FF6B4A]" />
+                      例句
+                    </button>
+                  )}
                   {!spellShowSyllableHint && spellStatus === 'idle' && (
                     <button
                       onClick={() => {
@@ -1543,7 +1653,13 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                   </button>
                 </div>
               ) : spellInputMode === 'keyboard' ? (
-                renderQwertyKeyboard(spellInput, setSpellInput, false, submitSpelling)
+                renderQwertyKeyboard(
+                  spellInput,
+                  setSpellInput,
+                  false,
+                  submitSpelling,
+                  Math.max(18, normalizeAlpha(currentSpellEntry.word.en).length + 2)
+                )
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap justify-center gap-2.5">
@@ -1708,7 +1824,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                         >
                           <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
                           <div className="text-xl font-black whitespace-nowrap truncate">
-                            {opt.zh}
+                            {opt.zhShort}
                           </div>
                         </button>
                       );
@@ -1740,7 +1856,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                           第 2 步：不看答案，自己拼出來！
                         </div>
                         <div className="text-2xl font-black text-slate-900">
-                          {currentBoostEntry.word.zh}
+                          {currentBoostEntry.word.zhShort}
                         </div>
                       </div>
                     </div>
@@ -1799,7 +1915,8 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                       boostSpellInput,
                       setBoostSpellInput,
                       false,
-                      submitBoostSpell
+                      submitBoostSpell,
+                      Math.max(18, normalizeAlpha(currentBoostEntry.word.en).length + 2)
                     )
                   )}
                 </>

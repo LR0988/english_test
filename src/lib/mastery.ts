@@ -1,5 +1,11 @@
 import { UNITS_DATA, UnitData } from '../data/curriculum';
-import { GEPT_UNITS, GeptUnitData } from '../data/geptElementary';
+import {
+  GEPT_THEMATIC_UNITS,
+  GEPT_AZ_UNITS,
+  GEPT_OFFICIAL_WORDS,
+  GEPT_LETTERS,
+  GeptUnitData,
+} from '../data/geptElementary';
 import { WordProgressRow, QuizAttemptRow } from './supabase';
 
 export interface UnitCompletionStats {
@@ -186,41 +192,89 @@ export function computeGeptUnitCompletion(
   };
 }
 
+export interface GeptLetterCompletionStats {
+  letter: string;
+  totalWords: number;
+  masteredWords: number;
+  weakCount: number;
+  unitCount: number;
+  completionPct: number;
+}
+
 export function computeAllGeptCompletion(
   wordProgressMap: Record<string, WordProgressRow>,
   attempts: QuizAttemptRow[]
 ): {
   byUnitId: Record<string, GeptUnitCompletionStats>;
+  byLetter: Record<string, GeptLetterCompletionStats>;
   overallPct: number;
   masteredWords: number;
   totalWords: number;
   totalWeakWords: number;
   masteredUnitsCount: number;
+  totalUnitsCount: number;
 } {
   const byUnitId: Record<string, GeptUnitCompletionStats> = {};
-  let sumPct = 0;
-  let masteredWords = 0;
-  let totalWords = 0;
-  let totalWeakWords = 0;
-  let masteredUnitsCount = 0;
 
-  for (const unit of GEPT_UNITS) {
+  // Compute stats for all 8 curated thematic units
+  for (const unit of GEPT_THEMATIC_UNITS) {
+    byUnitId[unit.id] = computeGeptUnitCompletion(unit, wordProgressMap, attempts);
+  }
+
+  // Compute stats for all official A–Z units
+  let sumAzPct = 0;
+  let masteredUnitsCount = 0;
+  for (const unit of GEPT_AZ_UNITS) {
     const stat = computeGeptUnitCompletion(unit, wordProgressMap, attempts);
     byUnitId[unit.id] = stat;
-    sumPct += stat.completionPct;
-    masteredWords += stat.vocabMastered;
-    totalWords += stat.vocabTotal;
-    totalWeakWords += stat.weakCount;
+    sumAzPct += stat.completionPct;
     if (stat.completionPct >= 80) masteredUnitsCount += 1;
   }
 
-  const overallPct = GEPT_UNITS.length > 0 ? Math.round(sumPct / GEPT_UNITS.length) : 0;
+  // Compute per-letter summary across all 25 official starting letters
+  const byLetter: Record<string, GeptLetterCompletionStats> = {};
+  for (const letter of GEPT_LETTERS) {
+    const letterUnits = GEPT_AZ_UNITS.filter((u) => u.letter === letter);
+    let totalWords = 0;
+    let masteredWords = 0;
+    let weakCount = 0;
+    let letterPctSum = 0;
+    for (const lu of letterUnits) {
+      const st = byUnitId[lu.id];
+      totalWords += st.vocabTotal;
+      masteredWords += st.vocabMastered;
+      weakCount += st.weakCount;
+      letterPctSum += st.completionPct;
+    }
+    byLetter[letter] = {
+      letter,
+      totalWords,
+      masteredWords,
+      weakCount,
+      unitCount: letterUnits.length,
+      completionPct: letterUnits.length > 0 ? Math.round(letterPctSum / letterUnits.length) : 0,
+    };
+  }
+
+  // Overall coverage strictly over the canonical 2,216 official LTTC words
+  const totalWords = GEPT_OFFICIAL_WORDS.length;
+  const masteredWords = GEPT_OFFICIAL_WORDS.filter(
+    (w) => (wordProgressMap[w.key]?.familiarity ?? 0) >= 2 && !wordProgressMap[w.key]?.needs_review
+  ).length;
+  const totalWeakWords = GEPT_OFFICIAL_WORDS.filter((w) =>
+    isGeptWordWeak(w.key, wordProgressMap)
+  ).length;
+  const totalUnitsCount = GEPT_AZ_UNITS.length;
+  const overallPct = totalUnitsCount > 0 ? Math.round(sumAzPct / totalUnitsCount) : 0;
+
   return {
     byUnitId,
+    byLetter,
     overallPct,
     masteredWords,
     totalWords,
     totalWeakWords,
     masteredUnitsCount,
+    totalUnitsCount,
   };
 }

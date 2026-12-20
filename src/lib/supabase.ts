@@ -64,28 +64,53 @@ export async function signInWithUsernamePassword(username: string, password: str
   });
 }
 
+async function fetchAllPaged<T>(
+  table: string,
+  columns: string,
+  userId: string,
+  orderCol?: string
+): Promise<T[]> {
+  const PAGE_SIZE = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let q = supabase
+      .from(table)
+      .select(columns)
+      .eq('user_id', userId);
+    if (orderCol) {
+      q = q.order(orderCol, { ascending: false });
+    }
+    const { data, error } = await q.range(from, from + PAGE_SIZE - 1);
+    if (error || !data || data.length === 0) break;
+    rows.push(...(data as T[]));
+    if (data.length < PAGE_SIZE) break;
+  }
+  return rows;
+}
+
 export async function fetchAllUserProgress(userId: string) {
-  // Parallelize all independent queries (eliminating waterfalls)
-  const [profileRes, wordsRes, checklistRes, attemptsRes] = await Promise.all([
+  // Parallelize independent queries + paginate word_progress & quiz_attempts past PostgREST 1,000-row cap
+  const [profileRes, words, checklistRes, attempts] = await Promise.all([
     supabase
       .from('learner_profiles')
       .select('user_id, username, display_name, avatar_emoji, total_xp, streak_days, last_study_date, speech_rate')
       .eq('user_id', userId)
       .maybeSingle(),
-    supabase
-      .from('word_progress')
-      .select('word_key, unit_id, familiarity, correct_count, wrong_count, needs_review')
-      .eq('user_id', userId),
+    fetchAllPaged<WordProgressRow>(
+      'word_progress',
+      'word_key, unit_id, familiarity, correct_count, wrong_count, needs_review',
+      userId
+    ),
     supabase
       .from('checklist_progress')
       .select('item_key, category, completed')
       .eq('user_id', userId),
-    supabase
-      .from('quiz_attempts')
-      .select('id, unit_id, mode, score, total_questions, stars_earned, xp_earned, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(500),
+    fetchAllPaged<QuizAttemptRow>(
+      'quiz_attempts',
+      'id, unit_id, mode, score, total_questions, stars_earned, xp_earned, created_at',
+      userId,
+      'created_at'
+    ),
   ]);
 
   let profile: LearnerProfile | null = profileRes.data as LearnerProfile | null;
@@ -111,8 +136,8 @@ export async function fetchAllUserProgress(userId: string) {
 
   return {
     profile,
-    words: (wordsRes.data ?? []) as WordProgressRow[],
+    words,
     checklist: (checklistRes.data ?? []) as ChecklistRow[],
-    attempts: (attemptsRes.data ?? []) as QuizAttemptRow[],
+    attempts,
   };
 }

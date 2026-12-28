@@ -43,6 +43,7 @@ const curriculum = loadTsModule('src/data/curriculum.ts');
 const advanced = loadTsModule('src/data/advancedQuestions.ts');
 const masterExam = loadTsModule('src/data/examMasterQuestions.ts');
 const gept = loadTsModule('src/data/geptElementary.ts');
+const geptOpts = loadTsModule('src/lib/geptOptions.ts');
 
 const errors = [];
 let visualChecks = 0;
@@ -284,6 +285,63 @@ for (const w of officialWords) {
   auditVisual(`official/${w.unitId}/${w.key}`, w.en, w.zh, w.emoji, w.visualId);
 }
 
+// ==================== 4. GEPT Distractor Meaning-Conflict Audit ====================
+let geptOptionAuditCount = 0;
+let geptOptionConflictCount = 0;
+const geptOptionConflictSamples = [];
+
+for (const unit of [...thematicUnits, ...azUnits]) {
+  for (const w of unit.words ?? []) {
+    for (let round = 0; round < 3; round++) {
+      geptOptionAuditCount += 1;
+      const opts = geptOpts.buildDistractorOptions(w, unit.words, officialWords);
+      const uniqueKeys = new Set(opts.map((o) => o.key));
+      const uniqueZhShort = new Set(opts.map((o) => o.zhShort));
+      let hasIssue = false;
+      let reason = '';
+
+      if (opts.length !== 4) {
+        hasIssue = true;
+        reason = `選項數=${opts.length}`;
+      } else if (uniqueKeys.size !== 4) {
+        hasIssue = true;
+        reason = `重複 key`;
+      } else if (!uniqueKeys.has(w.key)) {
+        hasIssue = true;
+        reason = `漏掉正確答案 ${w.en}`;
+      } else if (uniqueZhShort.size !== 4) {
+        hasIssue = true;
+        reason = `中文重複: ${opts.map((o) => `${o.en}(${o.zhShort})`).join(' / ')}`;
+      } else {
+        for (let i = 0; i < opts.length; i++) {
+          for (let j = i + 1; j < opts.length; j++) {
+            if (geptOpts.meaningsConflict(opts[i], opts[j])) {
+              hasIssue = true;
+              reason = `語意衝突: ${opts[i].en}(${opts[i].zh}) vs ${opts[j].en}(${opts[j].zh})`;
+              break;
+            }
+          }
+          if (hasIssue) break;
+        }
+      }
+
+      if (hasIssue) {
+        geptOptionConflictCount += 1;
+        if (geptOptionConflictSamples.length < 30) {
+          geptOptionConflictSamples.push(`[GEPT 選項語意重複] ${unit.id}/${w.en} (round ${round + 1}): ${reason}`);
+        }
+      }
+    }
+  }
+}
+
+for (const msg of geptOptionConflictSamples) {
+  errors.push(msg);
+}
+if (geptOptionConflictCount > geptOptionConflictSamples.length) {
+  errors.push(`[GEPT 選項語意重複] 其餘 ${geptOptionConflictCount - geptOptionConflictSamples.length} 筆已略過顯示`);
+}
+
 if (errors.length > 0) {
   console.error(`\n❌ 內容與圖文品質檢查失敗（共 ${errors.length} 項問題）：`);
   for (const e of errors) console.error('  -', e);
@@ -296,5 +354,6 @@ console.log(
     `   • 2026/11/28 進階題庫：${advanced.ALL_ADVANCED_QUESTIONS.length} 題（10 單元 × 16 題）\n` +
     `   • 2026/12/12 終極模擬考題庫：${masterExam.ALL_MASTER_EXAM_QUESTIONS.length} 題（10 單元 × 24 題，0 題重複）\n` +
     `   • 全民英檢初級 (GEPT Elementary 100% 官方字表)：${officialWords.length} 字 / ${azUnits.length} 個 A–Z 單元 + ${thematicUnits.length} 個主題入門單元 (${thematicTotalWords} 字)\n` +
+    `   • GEPT 四選一干擾選項語意檢查：${geptOptionAuditCount / 3} 題 × 3 輪，${geptOptionConflictCount} 組中文重複/同義\n` +
     `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
 );

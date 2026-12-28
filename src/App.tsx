@@ -18,6 +18,12 @@ import {
   WordProgressRow,
   QuizAttemptRow,
 } from './lib/supabase';
+import {
+  cloudWrite,
+  flushCloudQueue,
+  getPendingCount,
+  subscribePending,
+} from './lib/cloudSync';
 import { setGlobalSpeechRate } from './lib/speech';
 import {
   UNITS_DATA,
@@ -77,6 +83,7 @@ export const App: React.FC = () => {
   const [session, setSession] = useState<Session | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingCount());
 
   const [profile, setProfile] = useState<LearnerProfile | null>(null);
   const [wordProgressMap, setWordProgressMap] = useState<Record<string, WordProgressRow>>({});
@@ -140,6 +147,7 @@ export const App: React.FC = () => {
   const loadCloudData = useCallback(async (userId: string) => {
     setSyncing(true);
     try {
+      await flushCloudQueue(userId);
       const data = await fetchAllUserProgress(userId);
       const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -192,6 +200,30 @@ export const App: React.FC = () => {
     }
   }, [session?.user?.id, loadCloudData]);
 
+  // Track offline sync queue count & retry when online or every 60s
+  useEffect(() => subscribePending(setPendingSyncCount), []);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+
+    const handleOnline = () => {
+      flushCloudQueue(userId);
+    };
+    window.addEventListener('online', handleOnline);
+
+    const timer = window.setInterval(() => {
+      if (getPendingCount() > 0) {
+        flushCloudQueue(userId);
+      }
+    }, 60000);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.clearInterval(timer);
+    };
+  }, [session?.user?.id]);
+
   // Helper: Add XP
   const addXp = async (deltaXp: number) => {
     if (!session?.user?.id || !profile || deltaXp <= 0) return;
@@ -210,7 +242,8 @@ export const App: React.FC = () => {
     word: VocabItem,
     isCorrect: boolean,
     familiarityOverride?: number,
-    unitIdOverride?: string
+    unitIdOverride?: string,
+    meta?: { mode: string; userAnswer?: string; source?: 'gept' | 'ww2' }
   ) => {
     if (!session?.user?.id) return;
     const existing = wordProgressMap[word.key];
@@ -245,14 +278,31 @@ export const App: React.FC = () => {
 
     setWordProgressMap((prev) => ({ ...prev, [word.key]: updatedRow }));
     setSyncing(true);
-    await supabase.from('word_progress').upsert(
-      {
-        user_id: session.user.id,
-        ...updatedRow,
-        last_practiced_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id,word_key' }
-    );
+    await Promise.all([
+      cloudWrite({
+        table: 'word_progress',
+        kind: 'upsert',
+        onConflict: 'user_id,word_key',
+        payload: {
+          user_id: session.user.id,
+          ...updatedRow,
+          last_practiced_at: new Date().toISOString(),
+        },
+      }),
+      cloudWrite({
+        table: 'word_review_events',
+        kind: 'insert',
+        payload: {
+          user_id: session.user.id,
+          word_key: word.key,
+          unit_id: unitOwner,
+          source: meta?.source ?? (unitOwner.startsWith('gept') ? 'gept' : 'ww2'),
+          mode: meta?.mode ?? 'ww2_practice',
+          is_correct: isCorrect,
+          user_answer: meta?.userAnswer ?? null,
+        },
+      }),
+    ]);
     if (isCorrect) {
       await addXp(3);
     }
@@ -262,7 +312,8 @@ export const App: React.FC = () => {
   const handleRecordGeptWord = (
     word: GeptWordItem,
     isCorrect: boolean,
-    familiarityOverride?: number
+    familiarityOverride?: number,
+    meta?: { mode: string; userAnswer?: string }
   ) => {
     handleRecordWordResult(
       {
@@ -276,7 +327,8 @@ export const App: React.FC = () => {
       },
       isCorrect,
       familiarityOverride,
-      word.unitId
+      word.unitId,
+      { mode: meta?.mode ?? 'gept_practice', userAnswer: meta?.userAnswer, source: 'gept' }
     );
   };
 
@@ -305,14 +357,18 @@ export const App: React.FC = () => {
     setRecentAttempts((prev) => [newAttempt, ...prev.slice(0, 499)]);
     setSyncing(true);
     await Promise.all([
-      supabase.from('quiz_attempts').insert({
-        user_id: session.user.id,
-        unit_id: unitId,
-        mode,
-        score,
-        total_questions: total,
-        stars_earned: stars,
-        xp_earned: xpEarned,
+      cloudWrite({
+        table: 'quiz_attempts',
+        kind: 'insert',
+        payload: {
+          user_id: session.user.id,
+          unit_id: unitId,
+          mode,
+          score,
+          total_questions: total,
+          stars_earned: stars,
+          xp_earned: xpEarned,
+        },
       }),
       addXp(xpEarned),
     ]);
@@ -599,10 +655,27 @@ export const App: React.FC = () => {
 
             {/* Cloud Sync Indicator */}
             <div
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-2xl bg-slate-100 text-slate-600 text-xs font-extrabold"
-              title="學習進度自動同步至 Supabase"
+              className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-2xl text-xs font-extrabold ${
+                pendingSyncCount > 0
+                  ? 'bg-amber-100 border border-amber-300 text-amber-800'
+                  : 'bg-slate-100 text-slate-600'
+              }`}
+              title={
+                pendingSyncCount > 0
+                  ? `${pendingSyncCount} 筆紀錄待上傳雲端，連線後自動補傳`
+                  : '學習紀錄已同步至雲端 (Supabase)'
+              }
             >
-              <Cloud className={`w-4 h-4 ${syncing ? 'animate-pulse text-sky-500' : 'text-emerald-600'}`} />
+              <Cloud
+                className={`w-4 h-4 ${
+                  pendingSyncCount > 0
+                    ? 'text-amber-600'
+                    : syncing
+                      ? 'animate-pulse text-sky-500'
+                      : 'text-emerald-600'
+                }`}
+              />
+              {pendingSyncCount > 0 && <span>{pendingSyncCount}</span>}
             </div>
 
             {view.kind === 'home' && (

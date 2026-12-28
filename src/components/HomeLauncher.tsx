@@ -635,7 +635,7 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
                     </span>
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-slate-500 mt-0.5">
-                    完整涵蓋官方 A–Z 共 {GEPT_AZ_UNITS.length} 個小單元（每單元約 20 字）＋ 8 大主題入門單元。錯過的單詞會持續重複出現直到完全熟記！
+                    完整涵蓋官方 A–Z 共 {GEPT_AZ_UNITS.length} 個小單元（每單元約 20 字）＋ 8 大主題入門單元。錯過的單詞會持續重複出現直到完全熟記！☁️ 每一題作答都即時存到雲端，換裝置登入也不會遺失。
                   </p>
                 </div>
               </div>

@@ -23,6 +23,7 @@ import type { GeptUnitData, GeptWordItem } from '../data/geptElementary';
 import type { WordProgressRow } from '../lib/supabase';
 import { isGeptWordWeak } from '../lib/mastery';
 import { speakEnglish, playSuccessChime, playGentleRetry } from '../lib/speech';
+import { buildDistractorOptions, isGenericEmoji } from '../lib/geptOptions';
 import { VocabVisual } from './VocabVisual';
 
 export type GeptTrainerTab = 'learn' | 'quiz' | 'spelling' | 'boost';
@@ -36,7 +37,8 @@ interface GeptTrainerProps {
   onRecordGeptWord: (
     word: GeptWordItem,
     isCorrect: boolean,
-    familiarityOverride?: number
+    familiarityOverride?: number,
+    meta?: { mode: string; userAnswer?: string }
   ) => void;
   onFinishAttempt: (unitId: string, mode: string, score: number, total: number) => void;
   onBack: () => void;
@@ -168,34 +170,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
   const [quizDone, setQuizDone] = useState(false);
 
   const makeDistractorOptions = useCallback(
-    (target: GeptWordItem) => {
-      const targetFirst = target.en.replace(/[^a-zA-Z]/g, '')[0]?.toLowerCase();
-      const targetPos = target.pos.split('/')[0];
-      const sameUnitOthers = shuffle(unitWords.filter((w) => w.key !== target.key));
-      const sameLetterPosPool = shuffle(
-        allGeptWords.filter(
-          (w) =>
-            w.key !== target.key &&
-            w.unitId !== target.unitId &&
-            w.en.replace(/[^a-zA-Z]/g, '')[0]?.toLowerCase() === targetFirst &&
-            w.pos.split('/')[0] === targetPos
-        )
-      );
-      const fallbackPool = shuffle(
-        allGeptWords.filter((w) => w.key !== target.key && w.unitId !== target.unitId)
-      );
-
-      const used = new Set<string>([target.key]);
-      const picked: GeptWordItem[] = [];
-      for (const candidate of [...sameUnitOthers.slice(0, 2), ...sameLetterPosPool, ...fallbackPool]) {
-        if (picked.length >= 3) break;
-        if (!used.has(candidate.key)) {
-          used.add(candidate.key);
-          picked.push(candidate);
-        }
-      }
-      return shuffle([target, ...picked]);
-    },
+    (target: GeptWordItem) => buildDistractorOptions(target, unitWords, allGeptWords),
     [unitWords, allGeptWords]
   );
 
@@ -391,7 +366,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       setSpellStatus('correct');
       playSuccessChime();
       speakEnglish(target.en);
-      onRecordGeptWord(target, true);
+      onRecordGeptWord(target, true, undefined, { mode: 'gept_spelling', userAnswer: activeSpellValue });
       if (currentSpellEntry.isRetry) {
         setSpellClearedRetries((prev) =>
           prev.includes(target.key) ? prev : [...prev, target.key]
@@ -401,7 +376,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       setSpellStatus('wrong');
       playGentleRetry();
       speakEnglish(target.en, 0.56);
-      onRecordGeptWord(target, false);
+      onRecordGeptWord(target, false, undefined, { mode: 'gept_spelling', userAnswer: activeSpellValue });
       setSpellFirstFailedKeys((prev) =>
         prev.includes(target.key) ? prev : [...prev, target.key]
       );
@@ -479,12 +454,12 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       setBoostSpellStatus('correct');
       playSuccessChime();
       speakEnglish(target.en);
-      onRecordGeptWord(target, true);
+      onRecordGeptWord(target, true, undefined, { mode: 'gept_boost_spell', userAnswer: boostSpellInput });
     } else {
       setBoostSpellStatus('wrong');
       playGentleRetry();
       speakEnglish(target.en, 0.56);
-      onRecordGeptWord(target, false);
+      onRecordGeptWord(target, false, undefined, { mode: 'gept_boost_spell', userAnswer: boostSpellInput });
       setBoostFirstFailedKeys((prev) =>
         prev.includes(target.key) ? prev : [...prev, target.key]
       );
@@ -617,7 +592,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
     if (isOk) {
       playSuccessChime();
-      onRecordGeptWord(target, true);
+      onRecordGeptWord(target, true, undefined, {
+        mode: `gept_quiz_${currentQuizEntry.kind}`,
+        userAnswer: opt.en,
+      });
       if (currentQuizEntry.isRetry) {
         setQuizClearedRetries((prev) =>
           prev.includes(target.key) ? prev : [...prev, target.key]
@@ -625,7 +603,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       }
     } else {
       playGentleRetry();
-      onRecordGeptWord(target, false);
+      onRecordGeptWord(target, false, undefined, {
+        mode: `gept_quiz_${currentQuizEntry.kind}`,
+        userAnswer: opt.en,
+      });
       setQuizFirstFailedKeys((prev) =>
         prev.includes(target.key) ? prev : [...prev, target.key]
       );
@@ -686,7 +667,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     } else {
       playGentleRetry();
       speakEnglish(target.en, 0.56);
-      onRecordGeptWord(target, false);
+      onRecordGeptWord(target, false, undefined, {
+        mode: 'gept_boost_choice',
+        userAnswer: opt.en,
+      });
       setBoostFirstFailedKeys((prev) =>
         prev.includes(target.key) ? prev : [...prev, target.key]
       );
@@ -1104,7 +1088,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               <button
                 onClick={() => {
                   playGentleRetry();
-                  onRecordGeptWord(currentLearnWord, false, 0);
+                  onRecordGeptWord(currentLearnWord, false, 0, { mode: 'gept_learn_self_rate' });
                 }}
                 className="tactile-btn px-3.5 py-2.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-300 border-b-rose-400 text-rose-800 font-extrabold text-sm whitespace-nowrap cursor-pointer"
               >
@@ -1112,7 +1096,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               </button>
               <button
                 onClick={() => {
-                  onRecordGeptWord(currentLearnWord, true, 1);
+                  onRecordGeptWord(currentLearnWord, true, 1, { mode: 'gept_learn_self_rate' });
                 }}
                 className="tactile-btn px-3.5 py-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-300 border-b-amber-400 text-amber-900 font-extrabold text-sm whitespace-nowrap cursor-pointer"
               >
@@ -1121,7 +1105,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               <button
                 onClick={() => {
                   playSuccessChime();
-                  onRecordGeptWord(currentLearnWord, true, 3);
+                  onRecordGeptWord(currentLearnWord, true, 3, { mode: 'gept_learn_self_rate' });
                 }}
                 className="tactile-btn tactile-mint px-4 py-2.5 rounded-2xl font-extrabold text-sm whitespace-nowrap cursor-pointer"
               >
@@ -1365,14 +1349,16 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                       onClick={() => handleQuizPick(opt)}
                       className={`tactile-btn p-4 rounded-2xl border text-left flex items-center gap-3 cursor-pointer ${style}`}
                     >
-                      <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
+                      {(opt.visualId || !isGenericEmoji(opt.emoji)) && (
+                        <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
+                      )}
                       <div className="min-w-0">
-                        <div className="text-xl sm:text-2xl font-black whitespace-nowrap truncate">
+                        <div className="text-xl sm:text-2xl font-black leading-snug break-words line-clamp-2">
                           {currentQuizEntry.kind === 'meaning' ? opt.zhShort : opt.en}
                         </div>
                         {selectedQuizKey && (
-                          <div className="text-sm font-bold text-slate-600 truncate">
-                            {opt.en} — {opt.zhShort}
+                          <div className="text-sm font-bold text-slate-600 line-clamp-2">
+                            {opt.en} — {opt.zh}
                           </div>
                         )}
                       </div>
@@ -1822,8 +1808,10 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                           onClick={() => handleBoostChoicePick(opt)}
                           className={`tactile-btn p-4 rounded-2xl border text-left flex items-center gap-3 cursor-pointer ${style}`}
                         >
-                          <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
-                          <div className="text-xl font-black whitespace-nowrap truncate">
+                          {(opt.visualId || !isGenericEmoji(opt.emoji)) && (
+                            <VocabVisual emoji={opt.emoji} visualId={opt.visualId} size="sm" />
+                          )}
+                          <div className="text-xl font-black leading-snug break-words line-clamp-2">
                             {opt.zhShort}
                           </div>
                         </button>
@@ -1846,11 +1834,14 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                 <>
                   <div className="bg-[#FAF6ED] rounded-3xl p-4 sm:p-5 border border-[#EAE0CE] flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <VocabVisual
-                        emoji={currentBoostEntry.word.emoji}
-                        visualId={currentBoostEntry.word.visualId}
-                        size="md"
-                      />
+                      {(currentBoostEntry.word.visualId ||
+                        !isGenericEmoji(currentBoostEntry.word.emoji)) && (
+                        <VocabVisual
+                          emoji={currentBoostEntry.word.emoji}
+                          visualId={currentBoostEntry.word.visualId}
+                          size="md"
+                        />
+                      )}
                       <div>
                         <div className="text-xs font-black text-rose-700">
                           第 2 步：不看答案，自己拼出來！

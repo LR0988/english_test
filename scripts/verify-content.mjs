@@ -44,6 +44,7 @@ const advanced = loadTsModule('src/data/advancedQuestions.ts');
 const masterExam = loadTsModule('src/data/examMasterQuestions.ts');
 const gept = loadTsModule('src/data/geptElementary.ts');
 const geptOpts = loadTsModule('src/lib/geptOptions.ts');
+const geptReview = loadTsModule('src/lib/geptReview.ts');
 
 const errors = [];
 let visualChecks = 0;
@@ -342,6 +343,48 @@ if (geptOptionConflictCount > geptOptionConflictSamples.length) {
   errors.push(`[GEPT 選項語意重複] 其餘 ${geptOptionConflictCount - geptOptionConflictSamples.length} 筆已略過顯示`);
 }
 
+// ==================== 5. GEPT Review Exam Weighted Sampling Audit ====================
+const fakeReviewMap = {};
+for (let i = 0; i < 50; i++) {
+  const w = officialWords[i];
+  const isWeak = i < 10;
+  fakeReviewMap[w.key] = {
+    word_key: w.key,
+    unit_id: w.unitId,
+    familiarity: isWeak ? 0 : 3,
+    wrong_count: isWeak ? 3 : 0,
+    needs_review: isWeak,
+    correct_count: isWeak ? 0 : 3,
+  };
+}
+const weakKeySet = new Set(officialWords.slice(0, 10).map((w) => w.key));
+
+const rev20 = geptReview.sampleReviewWords(officialWords, fakeReviewMap, 20);
+if (rev20.length !== 20 || new Set(rev20.map((w) => w.key)).size !== 20 || rev20.some((w) => !fakeReviewMap[w.key])) {
+  errors.push(`[GEPT 複習考試] size=20 應回傳 20 個不重複且已練習的單字（實際 ${rev20.length}）`);
+}
+const rev80 = geptReview.sampleReviewWords(officialWords, fakeReviewMap, 80);
+if (rev80.length !== 50) {
+  errors.push(`[GEPT 複習考試] size=80 在 50 個已練習字下應回傳 50（實際 ${rev80.length}）`);
+}
+const revEmpty = geptReview.sampleReviewWords(officialWords, {}, 20);
+if (revEmpty.length !== 0) {
+  errors.push(`[GEPT 複習考試] 空進度應回傳 0（實際 ${revEmpty.length}）`);
+}
+
+let totalWeakDrawn = 0;
+const REVIEW_TRIALS = 300;
+for (let t = 0; t < REVIEW_TRIALS; t++) {
+  const sample = geptReview.sampleReviewWords(officialWords, fakeReviewMap, 10);
+  for (const w of sample) {
+    if (weakKeySet.has(w.key)) totalWeakDrawn += 1;
+  }
+}
+const avgWeakPer10 = totalWeakDrawn / REVIEW_TRIALS;
+if (!(avgWeakPer10 > 2)) {
+  errors.push(`[GEPT 複習考試] 弱字加權失敗：平均每 10 題僅含 ${avgWeakPer10.toFixed(2)} 個弱字（應 > 2）`);
+}
+
 if (errors.length > 0) {
   console.error(`\n❌ 內容與圖文品質檢查失敗（共 ${errors.length} 項問題）：`);
   for (const e of errors) console.error('  -', e);
@@ -355,5 +398,6 @@ console.log(
     `   • 2026/12/12 終極模擬考題庫：${masterExam.ALL_MASTER_EXAM_QUESTIONS.length} 題（10 單元 × 24 題，0 題重複）\n` +
     `   • 全民英檢初級 (GEPT Elementary 100% 官方字表)：${officialWords.length} 字 / ${azUnits.length} 個 A–Z 單元 + ${thematicUnits.length} 個主題入門單元 (${thematicTotalWords} 字)\n` +
     `   • GEPT 四選一干擾選項語意檢查：${geptOptionAuditCount / 3} 題 × 3 輪，${geptOptionConflictCount} 組中文重複/同義\n` +
+    `   • GEPT 複習考試抽題：僅抽已練習單字、弱字加權（平均每 10 題含 ${avgWeakPer10.toFixed(1)} 個弱字）\n` +
     `   • 所有單選題皆為 4 個不重複選項且答案驗證無誤！`
 );

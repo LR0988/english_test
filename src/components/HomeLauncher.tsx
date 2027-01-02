@@ -20,8 +20,10 @@ import {
   GEPT_AZ_UNITS,
   GEPT_LETTERS,
   GEPT_OFFICIAL_WORDS,
+  GEPT_REVIEW_SCOPE_WORDS,
   GeptUnitData,
 } from '../data/geptElementary';
+import { getPracticedWords } from '../lib/geptReview';
 import { speakEnglish } from '../lib/speech';
 import { APP_EDITIONS, AppEditionId } from '../data/editions';
 import { getAdvancedQuestionsForUnit } from '../data/advancedQuestions';
@@ -48,6 +50,7 @@ interface HomeLauncherProps {
   onOpenGame: (sub: 'magic_e' | 'board_game' | 'word_hunt' | 'checklist' | 'dictionary') => void;
   onOpenGeptUnit: (unitId: string, initialTab: GeptTrainerTab) => void;
   onOpenGeptBoostAll: () => void;
+  onOpenGeptReview: (size: number) => void;
 }
 
 export const HomeLauncher: React.FC<HomeLauncherProps> = ({
@@ -65,6 +68,7 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   onOpenGame,
   onOpenGeptUnit,
   onOpenGeptBoostAll,
+  onOpenGeptReview,
 }) => {
   const isMasterEdition = edition === '2026-12-12';
   const isAdvancedEdition = edition === '2026-11-28';
@@ -81,6 +85,30 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
   const [geptMode, setGeptMode] = useState<'official' | 'thematic'>('official');
   const [geptLetter, setGeptLetter] = useState<string>('ALL');
   const [geptSearch, setGeptSearch] = useState<string>('');
+
+  const geptReviewStats = useMemo(() => {
+    const practiced = getPracticedWords(GEPT_REVIEW_SCOPE_WORDS, wordProgressMap);
+    const practicedWeak = practiced.filter((w) => !!wordProgressMap[w.key]?.needs_review).length;
+    const reviewAttempts = recentAttempts.filter(
+      (a) => a.unit_id === 'gept-review' && a.total_questions > 0
+    );
+    const lastReviewPct =
+      reviewAttempts.length > 0
+        ? Math.round((reviewAttempts[0].score / reviewAttempts[0].total_questions) * 100)
+        : null;
+    const bestReviewPct =
+      reviewAttempts.length > 0
+        ? Math.round(
+            Math.max(...reviewAttempts.map((a) => (a.score / a.total_questions) * 100))
+          )
+        : null;
+    return {
+      practicedCount: practiced.length,
+      practicedWeak,
+      lastReviewPct,
+      bestReviewPct,
+    };
+  }, [wordProgressMap, recentAttempts]);
 
   const geptSearchResults = useMemo(() => {
     const q = geptSearch.trim().toLowerCase();
@@ -649,6 +677,75 @@ export const HomeLauncher: React.FC<HomeLauncherProps> = ({
                   全範圍錯題強化特訓 ({geptSummary.totalWeakWords} 字)
                 </span>
               </button>
+            </div>
+
+            {/* GEPT Review Exam Card (Weighted Random from Practiced Words) */}
+            <div className="tactile-card rounded-[1.85rem] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 border-2 border-indigo-100">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-lg sm:text-xl font-black text-slate-900">
+                    📝 複習考試
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-black whitespace-nowrap">
+                    已練習 {geptReviewStats.practicedCount} 字
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full border text-xs font-black whitespace-nowrap ${
+                      geptReviewStats.practicedWeak > 0
+                        ? 'bg-rose-50 border-rose-200 text-rose-700'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    }`}
+                  >
+                    待加強 {geptReviewStats.practicedWeak} 字
+                  </span>
+                  {geptReviewStats.lastReviewPct !== null ? (
+                    <>
+                      <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-black whitespace-nowrap">
+                        上次 {geptReviewStats.lastReviewPct}分
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black whitespace-nowrap">
+                        最高 {geptReviewStats.bestReviewPct}分
+                      </span>
+                    </>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-xs font-black whitespace-nowrap">
+                      尚未考過
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-slate-500">
+                  從已練習過的 {geptReviewStats.practicedCount} 個單字中亂數出題，錯過／不熟的字會更常出現！
+                  {geptReviewStats.practicedCount === 0 && (
+                    <span className="ml-1.5 text-amber-700 font-extrabold">
+                      先去單元練習後就能複習囉！
+                    </span>
+                  )}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[10, 20, 30].map((size) => {
+                  const disabled = geptReviewStats.practicedCount === 0;
+                  const isRecommended = size === 20;
+                  return (
+                    <button
+                      key={size}
+                      disabled={disabled}
+                      onClick={() => onOpenGeptReview(size)}
+                      className={`tactile-btn px-4 py-2.5 rounded-2xl font-black text-sm sm:text-base whitespace-nowrap flex flex-col items-center justify-center leading-tight ${
+                        isRecommended ? 'tactile-coral' : 'tactile-indigo'
+                      } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer shadow-sm'}`}
+                    >
+                      <span>{size} 題</span>
+                      {geptReviewStats.practicedCount > 0 && geptReviewStats.practicedCount < size && (
+                        <span className="text-[11px] font-bold opacity-90">
+                          (全 {geptReviewStats.practicedCount} 字)
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* 2-Mode Switcher + Live Search */}

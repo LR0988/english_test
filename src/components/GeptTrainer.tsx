@@ -24,6 +24,7 @@ import type { WordProgressRow } from '../lib/supabase';
 import { isGeptWordWeak } from '../lib/mastery';
 import { speakEnglish, playSuccessChime, playGentleRetry } from '../lib/speech';
 import { buildDistractorOptions, isGenericEmoji } from '../lib/geptOptions';
+import { getPracticedWords, sampleReviewWords } from '../lib/geptReview';
 import { VocabVisual } from './VocabVisual';
 
 export type GeptTrainerTab = 'learn' | 'quiz' | 'spelling' | 'boost';
@@ -32,6 +33,8 @@ interface GeptTrainerProps {
   unit?: GeptUnitData;
   allGeptWords: GeptWordItem[];
   isAllUnitsBoost?: boolean;
+  isReviewExam?: boolean;
+  reviewSize?: number;
   initialTab?: GeptTrainerTab;
   wordProgressMap: Record<string, WordProgressRow>;
   onRecordGeptWord: (
@@ -133,19 +136,27 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
   unit,
   allGeptWords,
   isAllUnitsBoost = false,
+  isReviewExam = false,
+  reviewSize = 20,
   initialTab = 'learn',
   wordProgressMap,
   onRecordGeptWord,
   onFinishAttempt,
   onBack,
 }) => {
-  const [tab, setTab] = useState<GeptTrainerTab>(isAllUnitsBoost ? 'boost' : initialTab);
+  const [tab, setTab] = useState<GeptTrainerTab>(
+    isAllUnitsBoost || isReviewExam ? 'boost' : initialTab
+  );
 
   const unitWords = useMemo(() => unit?.words ?? [], [unit]);
   const unitWeakWords = useMemo(() => {
     const scope = isAllUnitsBoost ? allGeptWords : unitWords;
     return scope.filter((w) => isGeptWordWeak(w.key, wordProgressMap));
   }, [isAllUnitsBoost, allGeptWords, unitWords, wordProgressMap]);
+  const practicedCount = useMemo(
+    () => getPracticedWords(allGeptWords, wordProgressMap).length,
+    [allGeptWords, wordProgressMap]
+  );
 
   // ==================== 1. LEARN TAB STATE ====================
   const [onlyWeakInLearn, setOnlyWeakInLearn] = useState(false);
@@ -305,14 +316,19 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
 
   const initBoostRound = useCallback(
     (forceRandom10 = false) => {
-      const scope = isAllUnitsBoost ? allGeptWords : unitWords;
-      const weakList = scope.filter((w) => isGeptWordWeak(w.key, wordProgressMap));
-      const pool =
-        !forceRandom10 && weakList.length > 0
-          ? shuffle(weakList)
-          : forceRandom10
-            ? shuffle(scope).slice(0, Math.min(10, scope.length))
-            : [];
+      let pool: GeptWordItem[];
+      if (isReviewExam) {
+        pool = sampleReviewWords(allGeptWords, wordProgressMap, reviewSize);
+      } else {
+        const scope = isAllUnitsBoost ? allGeptWords : unitWords;
+        const weakList = scope.filter((w) => isGeptWordWeak(w.key, wordProgressMap));
+        pool =
+          !forceRandom10 && weakList.length > 0
+            ? shuffle(weakList)
+            : forceRandom10
+              ? shuffle(scope).slice(0, Math.min(10, scope.length))
+              : [];
+      }
 
       const entries: BoostQueueEntry[] = pool.map((w, i) => ({
         uid: `bs_${boostRoundSeed}_${i}_${w.key}`,
@@ -332,7 +348,16 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       setBoostRetryCounts({});
       setBoostDone(false);
     },
-    [isAllUnitsBoost, allGeptWords, unitWords, wordProgressMap, boostRoundSeed, makeDistractorOptions]
+    [
+      isReviewExam,
+      reviewSize,
+      isAllUnitsBoost,
+      allGeptWords,
+      unitWords,
+      wordProgressMap,
+      boostRoundSeed,
+      makeDistractorOptions,
+    ]
   );
 
   useEffect(() => {
@@ -454,12 +479,18 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       setBoostSpellStatus('correct');
       playSuccessChime();
       speakEnglish(target.en);
-      onRecordGeptWord(target, true, undefined, { mode: 'gept_boost_spell', userAnswer: boostSpellInput });
+      onRecordGeptWord(target, true, undefined, {
+        mode: isReviewExam ? 'gept_review_spell' : 'gept_boost_spell',
+        userAnswer: boostSpellInput,
+      });
     } else {
       setBoostSpellStatus('wrong');
       playGentleRetry();
       speakEnglish(target.en, 0.56);
-      onRecordGeptWord(target, false, undefined, { mode: 'gept_boost_spell', userAnswer: boostSpellInput });
+      onRecordGeptWord(target, false, undefined, {
+        mode: isReviewExam ? 'gept_review_spell' : 'gept_boost_spell',
+        userAnswer: boostSpellInput,
+      });
       setBoostFirstFailedKeys((prev) =>
         prev.includes(target.key) ? prev : [...prev, target.key]
       );
@@ -487,6 +518,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     boostSpellStatus,
     boostSpellInput,
     onRecordGeptWord,
+    isReviewExam,
     boostRetryCounts,
     boostIdx,
     makeDistractorOptions,
@@ -504,7 +536,12 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       }
       const score100 = Math.round((credit / totalBase) * 100);
       const scaled = Math.round((score100 / 100) * totalBase);
-      onFinishAttempt(isAllUnitsBoost ? 'gept-boost' : unit?.id ?? 'gept-boost', 'gept_boost', scaled, totalBase);
+      onFinishAttempt(
+        isReviewExam ? 'gept-review' : isAllUnitsBoost ? 'gept-boost' : unit?.id ?? 'gept-boost',
+        isReviewExam ? 'gept_review' : 'gept_boost',
+        scaled,
+        totalBase
+      );
     } else {
       setBoostIdx((i) => i + 1);
       setBoostStage('choice');
@@ -517,6 +554,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     boostQueue,
     boostFirstFailedKeys,
     onFinishAttempt,
+    isReviewExam,
     isAllUnitsBoost,
     unit,
   ]);
@@ -664,11 +702,17 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
     if (isOk) {
       playSuccessChime();
       speakEnglish(target.en, 0.85);
+      if (isReviewExam) {
+        onRecordGeptWord(target, true, undefined, {
+          mode: 'gept_review_choice',
+          userAnswer: opt.en,
+        });
+      }
     } else {
       playGentleRetry();
       speakEnglish(target.en, 0.56);
       onRecordGeptWord(target, false, undefined, {
-        mode: 'gept_boost_choice',
+        mode: isReviewExam ? 'gept_review_choice' : 'gept_boost_choice',
         userAnswer: opt.en,
       });
       setBoostFirstFailedKeys((prev) =>
@@ -896,15 +940,17 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
           </button>
           <div className="min-w-0">
             <h2 className="text-base sm:text-xl font-black text-slate-900 truncate">
-              {isAllUnitsBoost
-                ? '🔥 全民英檢初級・全單元錯題強化營'
-                : `${unit?.heroEmoji ?? '🎓'} ${unit?.badge}: ${unit?.titleZh}`}
+              {isReviewExam
+                ? `📝 全民英檢初級・複習考試（從已練習 ${practicedCount} 字亂數出題）`
+                : isAllUnitsBoost
+                  ? '🔥 全民英檢初級・全單元錯題強化營'
+                  : `${unit?.heroEmoji ?? '🎓'} ${unit?.badge}: ${unit?.titleZh}`}
             </h2>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {!isAllUnitsBoost && (
+          {!isAllUnitsBoost && !isReviewExam && (
             <>
               <button
                 onClick={() => switchTab('learn')}
@@ -946,7 +992,7 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                 : 'bg-rose-50 text-rose-800 border border-rose-200 border-b-rose-300'
             }`}
           >
-            🔥 錯題強化 ({unitWeakWords.length})
+            {isReviewExam ? '📝 複習考試' : `🔥 錯題強化 (${unitWeakWords.length})`}
           </button>
         </div>
       </div>
@@ -1695,27 +1741,54 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
       {tab === 'boost' && (
         <div className="tactile-card rounded-[2rem] p-5 sm:p-7 max-w-4xl w-full mx-auto">
           {boostQueue.length === 0 && !boostDone ? (
-            <div className="text-center py-8 space-y-5">
-              <Sparkles className="w-20 h-20 text-emerald-500 mx-auto" />
-              <h3 className="text-3xl font-black text-slate-900">
-                🎉 太厲害了！目前沒有待加強的錯字！
-              </h3>
-              <p className="text-lg font-bold text-slate-600 max-w-xl mx-auto">
-                你目前把這部分的單字都學得很穩！也可以直接隨機抽 10 個單詞做「聽音＋自主拼字」維持手感。
-              </p>
-              <button
-                onClick={() => {
-                  setBoostRoundSeed((s) => s + 1);
-                  initBoostRound(true);
-                }}
-                className="tactile-btn tactile-coral px-8 py-4 rounded-2xl font-black text-lg cursor-pointer"
-              >
-                ⚡ 隨機抽 10 字維持手感
-              </button>
-            </div>
+            isReviewExam ? (
+              <div className="text-center py-8 space-y-5">
+                <div className="text-7xl">📚</div>
+                <h3 className="text-3xl font-black text-slate-900">
+                  📚 還沒有練習過的單字
+                </h3>
+                <p className="text-lg font-bold text-slate-600 max-w-xl mx-auto">
+                  先到 A–Z 單元或主題單元做「學習／測驗／拼字」，練習過的單字就會出現在複習考試裡！
+                </p>
+                <button
+                  onClick={onBack}
+                  className="tactile-btn tactile-indigo px-8 py-4 rounded-2xl font-black text-lg cursor-pointer"
+                >
+                  ← 返回英檢單元
+                </button>
+              </div>
+            ) : (
+              <div className="text-center py-8 space-y-5">
+                <Sparkles className="w-20 h-20 text-emerald-500 mx-auto" />
+                <h3 className="text-3xl font-black text-slate-900">
+                  🎉 太厲害了！目前沒有待加強的錯字！
+                </h3>
+                <p className="text-lg font-bold text-slate-600 max-w-xl mx-auto">
+                  你目前把這部分的單字都學得很穩！也可以直接隨機抽 10 個單詞做「聽音＋自主拼字」維持手感。
+                </p>
+                <button
+                  onClick={() => {
+                    setBoostRoundSeed((s) => s + 1);
+                    initBoostRound(true);
+                  }}
+                  className="tactile-btn tactile-coral px-8 py-4 rounded-2xl font-black text-lg cursor-pointer"
+                >
+                  ⚡ 隨機抽 10 字維持手感
+                </button>
+              </div>
+            )
           ) : boostDone ? (
             (() => {
               const badge = getGradeBadge(boostSummary.score100);
+              const missedReviewWords = isReviewExam
+                ? Array.from(
+                    new Map(
+                      boostQueue
+                        .filter((e) => !e.isRetry && boostFirstFailedKeys.includes(e.word.key))
+                        .map((e) => [e.word.key, e.word])
+                    ).values()
+                  )
+                : [];
               return (
                 <div className="text-center py-6 space-y-5">
                   <Trophy className="w-20 h-20 text-amber-400 mx-auto animate-bounce" />
@@ -1725,20 +1798,58 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                     {badge.grade}
                   </div>
                   <h3 className="text-3xl sm:text-4xl font-black text-slate-900">
-                    🔥 錯題強化特訓完成！得分 {boostSummary.score100} 分
+                    {isReviewExam
+                      ? `📝 複習考試完成！得分 ${boostSummary.score100} 分`
+                      : `🔥 錯題強化特訓完成！得分 ${boostSummary.score100} 分`}
                   </h3>
                   <p className="text-lg font-bold text-slate-600">
-                    共完成 {boostSummary.total} 個重點單詞的「聽音選義 ＋ 自主拼字」雙重強化！
+                    {isReviewExam
+                      ? `共複習 ${boostSummary.total} 個之前練習過的單詞（聽音選義＋自主拼字）`
+                      : `共完成 ${boostSummary.total} 個重點單詞的「聽音選義 ＋ 自主拼字」雙重強化！`}
                   </p>
+                  {isReviewExam && (
+                    <div className="bg-[#FAF6ED] rounded-3xl p-4 sm:p-5 border border-[#EAE0CE] max-w-2xl mx-auto text-left space-y-2.5">
+                      <div className="text-base font-black text-slate-800">
+                        需要再加強的單字：
+                      </div>
+                      {missedReviewWords.length === 0 ? (
+                        <div className="text-lg font-black text-emerald-700">
+                          🌟 全部一次答對！
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {missedReviewWords.map((w) => (
+                            <button
+                              key={w.key}
+                              type="button"
+                              onClick={() => speakEnglish(w.en)}
+                              className="tactile-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-900 font-extrabold text-sm cursor-pointer"
+                            >
+                              <Volume2 className="w-4 h-4 shrink-0" />
+                              <span>
+                                {w.en} — {w.zhShort}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <button
                     onClick={() => {
                       setBoostRoundSeed((s) => s + 1);
-                      initBoostRound(unitWeakWords.length === 0);
+                      initBoostRound(isReviewExam ? false : unitWeakWords.length === 0);
                     }}
                     className="tactile-btn tactile-indigo inline-flex items-center gap-2 px-8 py-4 rounded-2xl font-black text-lg cursor-pointer"
                   >
-                    <RotateCcw className="w-5 h-5" />
-                    再啟動一輪強化特訓
+                    {isReviewExam ? (
+                      <span>🔀 再考一次（重新亂數出題）</span>
+                    ) : (
+                      <>
+                        <RotateCcw className="w-5 h-5" />
+                        再啟動一輪強化特訓
+                      </>
+                    )}
                   </button>
                 </div>
               );
@@ -1748,7 +1859,9 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-3.5 py-1 rounded-full bg-rose-600 text-white text-sm font-black whitespace-nowrap">
-                    🔥 強化第 {boostIdx + 1} / {boostQueue.length} 關
+                    {isReviewExam
+                      ? `📝 複習第 ${boostIdx + 1} / ${boostQueue.length} 題`
+                      : `🔥 強化第 ${boostIdx + 1} / ${boostQueue.length} 關`}
                   </span>
                   <span className="px-3.5 py-1 rounded-full bg-indigo-100 text-indigo-900 text-sm font-extrabold whitespace-nowrap">
                     {boostStage === 'choice' ? '步驟 1/2：聽音選義' : '步驟 2/2：自主拼字過關'}
@@ -1765,7 +1878,9 @@ export const GeptTrainer: React.FC<GeptTrainerProps> = ({
                 <>
                   <div className="bg-[#FAF6ED] rounded-3xl p-5 border border-[#EAE0CE] text-center space-y-3">
                     <div className="text-lg font-extrabold text-rose-800">
-                      🎧 第 1 步：聽發音選出正確意思，接著就要自己拼出來喔！
+                      {isReviewExam
+                        ? '🎧 第 1 步：聽發音選出正確意思（複習考），接著自己拼出來！'
+                        : '🎧 第 1 步：聽發音選出正確意思，接著就要自己拼出來喔！'}
                     </div>
                     <div className="flex flex-wrap justify-center gap-2.5">
                       <button

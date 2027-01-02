@@ -1699,6 +1699,12 @@ export const GEPT_AZ_UNITS: GeptUnitData[] = azUnits;
 export const GEPT_OFFICIAL_WORDS: GeptWordItem[] = officialWords;
 export const GEPT_UNITS: GeptUnitData[] = [...GEPT_THEMATIC_UNITS, ...GEPT_AZ_UNITS];
 
+export const GEPT_REVIEW_SCOPE_WORDS: GeptWordItem[] = (() => {
+  const keys = new Set(GEPT_OFFICIAL_WORDS.map((w) => w.key));
+  const extras = GEPT_THEMATIC_UNITS.flatMap((u) => u.words).filter((w) => !keys.has(w.key));
+  return [...GEPT_OFFICIAL_WORDS, ...extras];
+})();
+
 export function getAllGeptWords(): GeptWordItem[] {
   return GEPT_OFFICIAL_WORDS;
 }

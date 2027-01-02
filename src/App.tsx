@@ -42,6 +42,7 @@ import {
 import {
   GEPT_UNITS,
   GEPT_OFFICIAL_WORDS,
+  GEPT_REVIEW_SCOPE_WORDS,
   GeptWordItem,
   getAllGeptWords,
   getGeptUnitById,
@@ -70,6 +71,8 @@ type MainView =
       unitId: string;
       initialTab: GeptTrainerTab;
       isAllUnitsBoost?: boolean;
+      isReviewExam?: boolean;
+      reviewSize?: number;
     }
   | { kind: 'extras'; topic: 'sos' | 'taiwan' | 'clocks' }
   | {
@@ -457,7 +460,7 @@ export const App: React.FC = () => {
     ) ?? UNITS_DATA[5];
 
   const currentGeptUnit =
-    view.kind === 'gept' && !view.isAllUnitsBoost
+    view.kind === 'gept' && !view.isAllUnitsBoost && !view.isReviewExam
       ? getGeptUnitById(view.unitId)
       : undefined;
 
@@ -475,6 +478,7 @@ export const App: React.FC = () => {
       return `${currentUnit.heroEmoji} ${currentUnit.badge}: ${currentUnit.titleEn}`;
     }
     if (view.kind === 'gept') {
+      if (view.isReviewExam) return '📝 全民英檢初級・複習考試';
       if (view.isAllUnitsBoost) return '🔥 全民英檢初級・錯題強化營';
       return `${currentGeptUnit?.heroEmoji ?? '🎓'} ${currentGeptUnit?.badge}：${currentGeptUnit?.titleZh}`;
     }
@@ -727,15 +731,26 @@ export const App: React.FC = () => {
                 isAllUnitsBoost: true,
               })
             }
+            onOpenGeptReview={(size) =>
+              setView({
+                kind: 'gept',
+                unitId: 'gept-review',
+                initialTab: 'boost',
+                isReviewExam: true,
+                reviewSize: size,
+              })
+            }
           />
         )}
 
         {view.kind === 'gept' && (
           <GeptTrainer
-            key={`${view.unitId}-${view.initialTab}-${view.isAllUnitsBoost ? 'all' : 'unit'}`}
+            key={`${view.unitId}-${view.initialTab}-${view.isAllUnitsBoost ? 'all' : 'unit'}-${view.isReviewExam ? 'review' + (view.reviewSize ?? 20) : ''}`}
             unit={currentGeptUnit}
-            allGeptWords={getAllGeptWords()}
+            allGeptWords={view.isReviewExam ? GEPT_REVIEW_SCOPE_WORDS : getAllGeptWords()}
             isAllUnitsBoost={view.isAllUnitsBoost}
+            isReviewExam={view.isReviewExam}
+            reviewSize={view.reviewSize}
             initialTab={view.initialTab}
             wordProgressMap={wordProgressMap}
             onRecordGeptWord={handleRecordGeptWord}
